@@ -1,0 +1,41 @@
+name: CalcVault
+options:
+  bundleIdPrefix: com.appcustiks
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+targets:
+  CalcVault:
+    type: application
+    platform: iOS
+    sources:
+      - path: CalcVault/Sources
+      - path: CalcVault/Resources/Assets.xcassets
+      - path: CalcVault/Resources/ru.lproj
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.appcustiks.calculator
+        PRODUCT_NAME: Calculator
+        INFOPLIST_FILE: CalcVault/Resources/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: CalcVault/Sources/Bridge/CalcVault-Bridging-Header.h
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_BITCODE: NO
+        HEADER_SEARCH_PATHS:
+          - "$(PROJECT_DIR)/../crates/calc-ffi/include"
+          - "$(inherited)"
+        LIBRARY_SEARCH_PATHS:
+          - "$(PROJECT_DIR)/../target/aarch64-apple-ios/release"
+          - "$(inherited)"
+        OTHER_LDFLAGS:
+          - "-lcalc_ffi"
+          - "$(inherited)"
+    dependencies:
+      - sdk: Security.framework
+      - sdk: PhotosUI.framework
+      - sdk: Photos.framework
+      - sdk: AVKit.framework
+      - sdk: AVFoundation.framework
+      - sdk: UniformTypeIdentifiers.framework

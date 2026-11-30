@@ -1,0 +1,13 @@
+[package]
+name = "calc-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "calc_ffi"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+calc-core = { path = "../calc-core" }
+serde_json = "1.0"

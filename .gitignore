@@ -1,0 +1,6 @@
+target/
+vault_data/
+build_ios/
+dist/
+ios/CalcVault.xcodeproj/
+.DS_Store

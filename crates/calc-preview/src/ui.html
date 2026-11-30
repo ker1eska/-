@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Calculator</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --num: #333333;
+      --num-active: #737373;
+      --fn: #A5A5A5;
+      --fn-active: #D9D9D9;
+      --op: #FF9F0A;
+      --op-active: #FBC78D;
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; height: 100%; background: #111; color: #fff; font-family: var(--font);
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .phone {
+      width: 100vw; height: 100vh; max-width: 414px; max-height: 896px;
+      background: var(--bg); position: relative; overflow: hidden;
+      display: flex; flex-direction: column;
+      box-shadow: 0 30px 90px rgba(0,0,0,0.85);
+    }
+    @media (min-width: 450px) {
+      .phone { border-radius: 48px; border: 3px solid #222; height: 844px; width: 390px; }
+    }
+    .calc-screen {
+      flex: 1; display: flex; flex-direction: column; justify-content: flex-end;
+      padding: 20px 18px 34px; transition: opacity .22s ease;
+    }
+    .display-wrap {
+      padding: 0 10px 14px; text-align: right; min-height: 150px;
+      display: flex; flex-direction: column; justify-content: flex-end;
+    }
+    .expr-line {
+      font-size: 24px; font-weight: 300; color: #8e8e93; min-height: 30px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .main-display {
+      font-size: 86px; font-weight: 300; line-height: 1.05; letter-spacing: -2px;
+      white-space: nowrap; overflow: hidden; text-align: right; cursor: pointer;
+      font-variant-numeric: tabular-nums;
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
+    }
+    .btn {
+      height: 78px; border-radius: 999px; border: none; font-family: var(--font);
+      font-size: 34px; font-weight: 400; cursor: pointer; transition: background-color .12s ease, color .12s ease;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .btn-fn { background: var(--fn); color: #000; font-size: 30px; font-weight: 500; }
+    .btn-fn:active { background: var(--fn-active); }
+    .btn-num { background: var(--num); color: #fff; }
+    .btn-num:active { background: var(--num-active); }
+    .btn-op { background: var(--op); color: #fff; font-size: 38px; padding-bottom: 3px; }
+    .btn-op:active { background: var(--op-active); }
+    .btn-op.selected { background: #fff; color: var(--op); }
+    .btn-zero {
+      grid-column: span 2; justify-content: flex-start; padding-left: 31px;
+    }
+    /* Hidden Vault Screen */
+    .vault-screen {
+      position: absolute; inset: 0; background: #000; display: none;
+      flex-direction: column; z-index: 20;
+    }
+    .vault-screen.open { display: flex; }
+    .vault-header {
+      padding: 18px 16px 10px; display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid #1c1c1e; background: rgba(18,18,20,0.92); backdrop-filter: blur(16px);
+    }
+    .vault-title { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+    .vault-actions { display: flex; gap: 8px; align-items: center; }
+    .pill-btn {
+      background: #1c1c1e; color: #fff; border: 1px solid #2c2c2e; border-radius: 999px;
+      padding: 7px 13px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .pill-btn.accent { background: #FF9F0A; color: #000; border-color: #FF9F0A; }
+    .tabs {
+      display: flex; gap: 6px; padding: 10px 14px; overflow-x: auto; border-bottom: 1px solid #1c1c1e;
+    }
+    .tab {
+      background: #1c1c1e; color: #8e8e93; border: none; border-radius: 999px;
+      padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .tab.active { background: #fff; color: #000; }
+    .gallery {
+      flex: 1; overflow-y: auto; padding: 4px; display: grid;
+      grid-template-columns: repeat(3, 1fr); gap: 3px; align-content: start;
+    }
+    .tile {
+      position: relative; aspect-ratio: 1 / 1; background: #1c1c1e; overflow: hidden; cursor: pointer;
+    }
+    .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .badge-video {
+      position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,0.7);
+      padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 600;
+    }
+    .badge-fav {
+      position: absolute; left: 6px; bottom: 6px; color: #FF453A; font-size: 14px;
+    }
+    .empty-state {
+      grid-column: span 3; text-align: center; padding: 70px 24px; color: #8e8e93; font-size: 14px;
+    }
+    .modal {
+      position: absolute; inset: 0; background: rgba(0,0,0,0.96); display: none;
+      flex-direction: column; z-index: 40;
+    }
+    .modal.open { display: flex; }
+    .modal-bar {
+      padding: 14px 16px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .modal-body {
+      flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 8px;
+    }
+    .modal-body img, .modal-body video { max-width: 100%; max-height: 100%; border-radius: 8px; }
+    .settings-box {
+      padding: 20px; display: flex; flex-direction: column; gap: 14px; width: 100%;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 13px; color: #8e8e93; }
+    .field input, .field select {
+      background: #1c1c1e; border: 1px solid #2c2c2e; color: #fff; border-radius: 10px;
+      padding: 10px 12px; font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+<div class="phone">
+  <div class="calc-screen" id="calcScreen">
+    <div class="display-wrap" title="Кликните чтобы стереть последнюю цифру">
+      <div class="expr-line" id="exprLine"></div>
+      <div class="main-display" id="mainDisplay" onclick="press('backspace')">0</div>
+    </div>
+    <div class="grid">
+      <button class="btn btn-fn" id="clearBtn" onclick="press('AC')">AC</button>
+      <button class="btn btn-fn" onclick="press('+/-')">+/−</button>
+      <button class="btn btn-fn" onclick="press('%')">%</button>
+      <button class="btn btn-op" data-op="div" onclick="press('/')">÷</button>
+
+      <button class="btn btn-num" onclick="press('7')">7</button>
+      <button class="btn btn-num" onclick="press('8')">8</button>
+      <button class="btn btn-num" onclick="press('9')">9</button>
+      <button class="btn btn-op" data-op="mul" onclick="press('*')">×</button>
+
+      <button class="btn btn-num" onclick="press('4')">4</button>
+      <button class="btn btn-num" onclick="press('5')">5</button>
+      <button class="btn btn-num" onclick="press('6')">6</button>
+      <button class="btn btn-op" data-op="sub" onclick="press('-')">−</button>
+
+      <button class="btn btn-num" onclick="press('1')">1</button>
+      <button class="btn btn-num" onclick="press('2')">2</button>
+      <button class="btn btn-num" onclick="press('3')">3</button>
+      <button class="btn btn-op" data-op="add" onclick="press('+')">+</button>
+
+      <button class="btn btn-num btn-zero" onclick="press('0')">0</button>
+      <button class="btn btn-num" onclick="press('.')">.</button>
+      <button class="btn btn-op" onclick="press('=')">=</button>
+    </div>
+  </div>
+
+  <div class="vault-screen" id="vaultScreen">
+    <div class="vault-header">
+      <div class="vault-title">Media Vault</div>
+      <div class="vault-actions">
+        <label class="pill-btn accent" style="display:inline-block;">
+          + Add
+          <input type="file" id="fileInput" accept="image/*,video/*" multiple hidden />
+        </label>
+        <button class="pill-btn" onclick="openSettings()">PIN</button>
+        <button class="pill-btn" onclick="lockVault()">Lock</button>
+      </div>
+    </div>
+    <div class="tabs" id="tabsBar"></div>
+    <div class="gallery" id="galleryGrid"></div>
+  </div>
+
+  <div class="modal" id="viewerModal">
+    <div class="modal-bar">
+      <button class="pill-btn" onclick="closeViewer()">Done</button>
+      <div style="display:flex;gap:8px;">
+        <button class="pill-btn" id="favBtn" onclick="toggleFav()">♥</button>
+        <button class="pill-btn" style="color:#FF453A;" onclick="deleteCurrent()">Delete</button>
+      </div>
+    </div>
+    <div class="modal-body" id="viewerBody"></div>
+  </div>
+
+  <div class="modal" id="settingsModal">
+    <div class="modal-bar">
+      <button class="pill-btn" onclick="closeSettings()">Close</button>
+      <span style="font-weight:600;">Vault Settings</span>
+      <span style="width:52px;"></span>
+    </div>
+    <div class="modal-body" style="align-items:flex-start;">
+      <div class="settings-box">
+        <div class="field">
+          <label>Unlock Trigger Mode</label>
+          <select id="triggerSelect" onchange="updateTrigger()">
+            <option value="0">Immediate on entering PIN</option>
+            <option value="1">After pressing =</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Current PIN</label>
+          <input type="password" id="oldPin" inputmode="numeric" placeholder="210910" />
+        </div>
+        <div class="field">
+          <label>New PIN (4–9 digits)</label>
+          <input type="password" id="newPin" inputmode="numeric" placeholder="New PIN" />
+        </div>
+        <button class="pill-btn accent" onclick="savePin()">Change PIN</button>
+        <div id="settingsMsg" style="font-size:13px;color:#8e8e93;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let vaultData = { index: { albums: [], items: [] }, settings: { trigger_mode: 'immediate' } };
+let currentTab = 'all';
+let viewingItem = null;
+
+async function press(key) {
+  const res = await fetch('/api/key', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key })
+  });
+  const snap = await res.json();
+  renderCalc(snap);
+  if (snap.unlocked) {
+    openVault();
+  }
+}
+
+function renderCalc(snap) {
+  const el = document.getElementById('mainDisplay');
+  el.textContent = snap.display;
+  const len = snap.display.length;
+  el.style.fontSize = len <= 6 ? '86px' : len <= 8 ? '70px' : len <= 10 ? '56px' : '46px';
+  document.getElementById('exprLine').textContent = snap.expression || '';
+  document.getElementById('clearBtn').textContent = snap.clear_label || 'AC';
+  document.querySelectorAll('.btn-op[data-op]').forEach(b => {
+    b.classList.toggle('selected', snap.op_highlighted === b.dataset.op);
+  });
+}
+
+async function openVault() {
+  document.getElementById('vaultScreen').classList.add('open');
+  await refreshVault();
+}
+
+async function lockVault() {
+  await fetch('/api/lock', { method: 'POST' });
+  document.getElementById('vaultScreen').classList.remove('open');
+  closeViewer();
+  closeSettings();
+  const s = await (await fetch('/api/state')).json();
+  renderCalc(s);
+}
+
+async function refreshVault() {
+  const res = await fetch('/api/vault');
+  if (!res.ok) return;
+  vaultData = await res.json();
+  renderTabs();
+  renderGallery();
+}
+
+function renderTabs() {
+  const bar = document.getElementById('tabsBar');
+  const tabs = [
+    ['all', 'All'],
+    ['photo', 'Photos'],
+    ['video', 'Videos'],
+    ['fav', 'Favorites'],
+  ];
+  bar.innerHTML = tabs.map(([id, label]) =>
+    `<button class="tab ${currentTab===id?'active':''}" onclick="setTab('${id}')">${label}</button>`
+  ).join('');
+}
+
+function setTab(id) {
+  currentTab = id;
+  renderTabs();
+  renderGallery();
+}
+
+function renderGallery() {
+  const grid = document.getElementById('galleryGrid');
+  let items = vaultData.index.items || [];
+  if (currentTab === 'photo') items = items.filter(i => i.media_type === 'photo');
+  if (currentTab === 'video') items = items.filter(i => i.media_type === 'video');
+  if (currentTab === 'fav') items = items.filter(i => i.favorite);
+
+  if (items.length === 0) {
+    grid.innerHTML = '<div class="empty-state">Encrypted vault is empty.<br/>Tap <b>+ Add</b> to hide photos or videos.</div>';
+    return;
+  }
+
+  grid.innerHTML = items.map(it => {
+    const isVid = it.media_type === 'video';
+    const thumb = isVid
+      ? `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#aaa;font-size:28px;">▶</div>`
+      : `<img src="/api/thumb/${it.id}" loading="lazy" />`;
+    return `<div class="tile" onclick="openItem('${it.id}')">
+      ${thumb}
+      ${it.favorite ? '<span class="badge-fav">♥</span>' : ''}
+      ${isVid ? '<span class="badge-video">VIDEO</span>' : ''}
+    </div>`;
+  }).join('');
+}
+
+function openItem(id) {
+  const it = vaultData.index.items.find(x => x.id === id);
+  if (!it) return;
+  viewingItem = it;
+  document.getElementById('favBtn').style.color = it.favorite ? '#FF453A' : '#fff';
+  const body = document.getElementById('viewerBody');
+  if (it.media_type === 'video') {
+    body.innerHTML = `<video src="/api/stream/${it.id}" controls autoplay playsinline></video>`;
+  } else {
+    body.innerHTML = `<img src="/api/stream/${it.id}" />`;
+  }
+  document.getElementById('viewerModal').classList.add('open');
+}
+
+function closeViewer() {
+  document.getElementById('viewerBody').innerHTML = '';
+  document.getElementById('viewerModal').classList.remove('open');
+  viewingItem = null;
+}
+
+async function toggleFav() {
+  if (!viewingItem) return;
+  const r = await (await fetch('/api/favorite/' + viewingItem.id, { method: 'POST' })).json();
+  viewingItem.favorite = r.favorite;
+  document.getElementById('favBtn').style.color = r.favorite ? '#FF453A' : '#fff';
+  refreshVault();
+}
+
+async function deleteCurrent() {
+  if (!viewingItem) return;
+  await fetch('/api/item/' + viewingItem.id, { method: 'DELETE' });
+  closeViewer();
+  refreshVault();
+}
+
+function openSettings() {
+  document.getElementById('triggerSelect').value =
+    vaultData.settings.trigger_mode === 'on_equals' ? '1' : '0';
+  document.getElementById('settingsMsg').textContent = '';
+  document.getElementById('settingsModal').classList.add('open');
+}
+function closeSettings() {
+  document.getElementById('settingsModal').classList.remove('open');
+}
+
+async function updateTrigger() {
+  const mode = Number(document.getElementById('triggerSelect').value);
+  await fetch('/api/trigger', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode })
+  });
+  refreshVault();
+}
+
+async function savePin() {
+  const old_pin = document.getElementById('oldPin').value;
+  const new_pin = document.getElementById('newPin').value;
+  const res = await fetch('/api/pin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ old_pin, new_pin })
+  });
+  const msg = document.getElementById('settingsMsg');
+  if (res.ok) {
+    msg.textContent = 'PIN updated cleanly.';
+    document.getElementById('oldPin').value = '';
+    document.getElementById('newPin').value = '';
+  } else {
+    const err = await res.json();
+    msg.textContent = err.error || 'Failed to update PIN';
+  }
+}
+
+document.getElementById('fileInput').addEventListener('change', async (e) => {
+  for (const file of e.target.files) {
+    const type = file.type.startsWith('video/') ? 'video' : 'photo';
+    const url = `/api/import?name=${encodeURIComponent(file.name)}&mime=${encodeURIComponent(file.type || 'application/octet-stream')}&type=${type}`;
+    await fetch(url, { method: 'POST', body: file });
+  }
+  e.target.value = '';
+  refreshVault();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (document.getElementById('vaultScreen').classList.contains('open')) return;
+  const map = { '0':'0','1':'1','2':'2','3':'3','4':'4','5':'5','6':'6','7':'7','8':'8','9':'9','.':'.',',':'.','+':'+','-':'-','*':'*','/':'/','Enter':'=','=':'=','Escape':'AC','Backspace':'backspace','%':'%' };
+  if (map[e.key]) {
+    e.preventDefault();
+    press(map[e.key]);
+  }
+});
+</script>
+</body>
+</html>
