@@ -101,10 +101,29 @@ impl AyuEngine {
         &self.config
     }
 
-    pub fn set_config(&mut self, next: AyuModConfig) -> Result<()> {
+    pub fn set_config(&mut self, mut next: AyuModConfig) -> Result<()> {
+        if next.game_pin.trim().is_empty() {
+            next.game_pin = self.config.game_pin.clone();
+        }
         self.config = next;
         let path = self.root_dir.join("ayu_config.json");
         write_atomic(&path, &serde_json::to_vec_pretty(&self.config)?)
+    }
+
+    pub fn verify_game_pin(&self, candidate: &str) -> bool {
+        let trimmed = candidate.trim();
+        !trimmed.is_empty() && trimmed == self.config.game_pin
+    }
+
+    pub fn set_game_pin(&mut self, new_pin: &str) -> Result<bool> {
+        let clean = new_pin.trim();
+        if clean.len() < 4 || clean.len() > 12 || !clean.chars().all(|c| c.is_ascii_digit()) {
+            return Ok(false);
+        }
+        self.config.game_pin = clean.to_string();
+        let path = self.root_dir.join("ayu_config.json");
+        write_atomic(&path, &serde_json::to_vec_pretty(&self.config)?)?;
+        Ok(true)
     }
 
     pub fn record_message(

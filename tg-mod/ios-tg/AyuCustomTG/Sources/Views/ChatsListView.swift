@@ -10,6 +10,7 @@ private enum ChatFilterSelection: Hashable {
 
 struct ChatsListView: View {
     @ObservedObject var tg: TelegramService
+    var onLockToGame: (() -> Void)? = nil
     @State private var searchText = ""
     @State private var selection: ChatFilterSelection = .all
     @Namespace private var folderAnim
@@ -116,23 +117,22 @@ struct ChatsListView: View {
                             tg.saveConfig(next)
                         }
                     } label: {
-                        HStack(spacing: 5) {
-                            Text(tg.config.ghostDontReadMessages ? "👻" : "👁")
-                            Text(tg.config.ghostDontReadMessages ? "Призрак" : "Видим")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            (tg.config.ghostDontReadMessages ? tg.config.accentColor : Color.gray)
-                                .opacity(0.22),
-                            in: Capsule()
-                        )
-                        .foregroundColor(tg.config.ghostDontReadMessages ? tg.config.accentColor : .white)
+                        Image(systemName: tg.config.ghostDontReadMessages ? "eye.slash.fill" : "eye")
+                            .font(.subheadline)
+                            .foregroundColor(tg.config.ghostDontReadMessages ? tg.config.accentColor : .secondary)
                     }
                 }
 
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if let onLockToGame {
+                        Button {
+                            onLockToGame()
+                        } label: {
+                            Image(systemName: "lock.fill")
+                                .font(.subheadline)
+                                .foregroundColor(tg.config.accentColor)
+                        }
+                    }
                     Button {
                         Task { await tg.reloadChats() }
                     } label: {
@@ -289,7 +289,7 @@ private struct TelegramChatRow: View {
                     if chat.unreadCount > 0 {
                         Text("\(chat.unreadCount)")
                             .font(.caption.bold())
-                            .foregroundColor(muted ? .white : .black)
+                            .foregroundColor(.white)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2.5)
                             .background(

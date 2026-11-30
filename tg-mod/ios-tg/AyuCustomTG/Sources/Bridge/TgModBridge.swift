@@ -86,6 +86,7 @@ struct AyuModConfigModel: Codable, Equatable {
     var giftAnim: String
     var heroParallax: Bool
     var tabBounce: Bool
+    var gamePin: String?
 
     enum CodingKeys: String, CodingKey {
         case ghostDontReadMessages = "ghost_dont_read_messages"
@@ -127,6 +128,7 @@ struct AyuModConfigModel: Codable, Equatable {
         case giftAnim = "gift_anim"
         case heroParallax = "hero_parallax"
         case tabBounce = "tab_bounce"
+        case gamePin = "game_pin"
     }
 
     static let fallback = AyuModConfigModel(
@@ -147,28 +149,29 @@ struct AyuModConfigModel: Codable, Equatable {
         customBio: "",
         customEmojiStatus: "",
         visualGifts: [],
-        themePreset: "Telegram Classic",
-        accentHex: "#3390EC",
-        bgTopHex: "#0E1621",
-        bgBottomHex: "#0A1018",
-        outgoingTopHex: "#2B5278",
-        outgoingBottomHex: "#1E3A5F",
+        themePreset: "Telegram iOS",
+        accentHex: "#007AFF",
+        bgTopHex: "#000000",
+        bgBottomHex: "#000000",
+        outgoingTopHex: "#007AFF",
+        outgoingBottomHex: "#005EC4",
         outgoingTextHex: "#FFFFFF",
-        incomingBgHex: "#182533",
-        incomingTextHex: "#F8FAFC",
+        incomingBgHex: "#1C1C1E",
+        incomingTextHex: "#FFFFFF",
         bubbleRadius: 17.0,
         avatarRadiusRatio: 0.5,
         fontSize: 16.0,
-        bubbleGlassOpacity: 0.98,
+        bubbleGlassOpacity: 1.0,
         compactChatList: false,
         hideStoriesBar: false,
         animSpeed: 1.0,
-        springResponse: 0.34,
-        springDamping: 0.82,
+        springResponse: 0.32,
+        springDamping: 0.86,
         messageAnim: "slide_pop",
         giftAnim: "holo_orbit",
         heroParallax: true,
-        tabBounce: true
+        tabBounce: false,
+        gamePin: "210910"
     )
 }
 
@@ -329,5 +332,17 @@ final class TgArchiveEngine: @unchecked Sendable {
 
     func clearArchive() {
         queue.sync { tg_clear_archive(handle) }
+    }
+
+    func verifyGamePin(_ pin: String) -> Bool {
+        queue.sync {
+            pin.withCString { tg_verify_game_pin(handle, $0) }
+        }
+    }
+
+    func setGamePin(_ pin: String) -> Bool {
+        queue.sync {
+            pin.withCString { tg_set_game_pin(handle, $0) }
+        }
     }
 }

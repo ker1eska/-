@@ -209,6 +209,26 @@ pub unsafe extern "C" fn tg_clear_archive(engine: *mut TgEngine) {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn tg_verify_game_pin(engine: *mut TgEngine, pin: *const c_char) -> bool {
+    with_eng(engine, false, |eng| {
+        let Some(p) = cstr(pin) else {
+            return false;
+        };
+        eng.verify_game_pin(p)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn tg_set_game_pin(engine: *mut TgEngine, pin: *const c_char) -> bool {
+    with_eng(engine, false, |eng| {
+        let Some(p) = cstr(pin) else {
+            return false;
+        };
+        eng.set_game_pin(p).unwrap_or(false)
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn tg_free_str(ptr: *mut c_char) {
     if !ptr.is_null() {
         let _ = catch_unwind(AssertUnwindSafe(|| {

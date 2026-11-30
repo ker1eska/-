@@ -92,7 +92,18 @@ final class TelegramService: ObservableObject {
     }
 
     init() {
-        self.config = archiveEngine.loadConfig()
+        var loaded = archiveEngine.loadConfig()
+        if !UserDefaults.standard.bool(forKey: "tg_ios_std_theme_v1") {
+            loaded.applyPreset(ThemePreset.all[0])
+            loaded.bubbleRadius = 17.0
+            loaded.avatarRadiusRatio = 0.5
+            loaded.bubbleGlassOpacity = 1.0
+            loaded.compactChatList = false
+            loaded.tabBounce = false
+            UserDefaults.standard.set(true, forKey: "tg_ios_std_theme_v1")
+            archiveEngine.saveConfig(loaded)
+        }
+        self.config = loaded
         let savedId = UserDefaults.standard.integer(forKey: Keys.apiId)
         let savedHash = UserDefaults.standard.string(forKey: Keys.apiHash) ?? ""
         self.apiIdText = savedId > 0 ? String(savedId) : ""
@@ -112,6 +123,18 @@ final class TelegramService: ObservableObject {
         if prevHideOnline != next.ghostHideOnline, isAuthorized {
             syncOnlineOption()
         }
+    }
+
+    func verifyGamePin(_ pin: String) -> Bool {
+        archiveEngine.verifyGamePin(pin)
+    }
+
+    func updateGamePin(_ newPin: String) -> Bool {
+        let ok = archiveEngine.setGamePin(newPin)
+        if ok {
+            config.gamePin = newPin.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return ok
     }
 
     func saveApiCredentials(apiIdStr: String, apiHash: String) {

@@ -1,46 +1,85 @@
 #!/usr/bin/env python3
-"""Generates a 1024x1024 emerald-obsidian icon for AyuCustomTG."""
+"""Generates a 1024x1024 retro pixel-art racing car icon for Pixel Racer (AyuCustomTG)."""
 
 from pathlib import Path
 from PIL import Image, ImageDraw
 
+GRID = 32
 SIZE = 1024
+SCALE = SIZE // GRID
 OUT = Path(__file__).resolve().parents[1] / "ios-tg/AyuCustomTG/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
 
+PALETTE = {
+    ".": (22, 24, 30),      # dark pixel asphalt
+    "g": (26, 92, 42),      # trackside pixel turf
+    "w": (245, 247, 250),   # pixel curb / headlight glow
+    "k": (16, 18, 22),      # tire / outline black
+    "r": (225, 36, 42),     # bright car red
+    "d": (158, 20, 26),     # shaded car red
+    "h": (255, 118, 112),   # highlight red
+    "s": (245, 245, 245),   # racing stripe
+    "b": (44, 152, 232),    # tinted pixel windshield
+    "c": (132, 210, 255),   # windshield specular highlight
+    "y": (250, 204, 21),    # pixel headlights
+    "a": (38, 42, 52),      # road divider dash
+}
+
+# 32x32 crisp pixel art grid (red racer on vertical pixel highway)
+SPRITE = [
+    "ggggw..a................a..wgggg",
+    "ggggr..a................a..rgggg",
+    "ggggw......................wgggg",
+    "ggggr......................rgggg",
+    "ggggw......kkkkkkkkkk......wgggg",
+    "ggggr.....krrrrrrrrrrk.....rgggg",
+    "ggggw....kyrhhhhhhhhryk....wgggg",
+    "ggggr..kkkrhrrrrrrrrhrkkk..rgggg",
+    "ggggw..kkkrhrrssssrrhrkkk..wgggg",
+    "ggggr..kkkrhrrssssrrhrkkk..rgggg",
+    "ggggw..kkkrhrrssssrrhrkkk..wgggg",
+    "ggggr.....krrrrrrrrrrk.....rgggg",
+    "ggggw.....krrssbbssrrk.....wgggg",
+    "ggggr..a..krcbbbbbbcrk..a..rgggg",
+    "ggggw..a..krcbbbbbbcrk..a..wgggg",
+    "ggggr.....kddbbssbbddk.....rgggg",
+    "ggggw.....kddssssssddk.....wgggg",
+    "ggggr.....krrrrrrrrrrk.....rgggg",
+    "ggggw..kkkrddssssssddrkkk..wgggg",
+    "ggggr..kkkrddssssssddrkkk..rgggg",
+    "ggggw..kkkrddssssssddrkkk..wgggg",
+    "ggggr..kkkrddddssddddrkkk..rgggg",
+    "ggggw.....kddddssddddk.....wgggg",
+    "ggggr.....kddddddddddk.....rgggg",
+    "ggggw......kkddddddkk......wgggg",
+    "ggggr.......kkkkkkkk.......rgggg",
+    "ggggw..a................a..wgggg",
+    "ggggr..a................a..rgggg",
+    "ggggw......................wgggg",
+    "ggggr......................rgggg",
+    "ggggw..a................a..wgggg",
+    "ggggr..a................a..rgggg",
+]
+
+
 def main():
-    img = Image.new("RGB", (SIZE, SIZE), (8, 12, 16))
+    assert len(SPRITE) == GRID
+    for row in SPRITE:
+        assert len(row) == GRID
+
+    img = Image.new("RGB", (SIZE, SIZE))
     draw = ImageDraw.Draw(img)
 
-    for y in range(SIZE):
-        t = y / (SIZE - 1)
-        r = int(10 + t * 8)
-        g = int(42 - t * 24)
-        b = int(32 - t * 14)
-        draw.line([(0, y), (SIZE, y)], fill=(r, g, b))
-
-    # Glowing emerald circle badge
-    cx, cy = SIZE // 2, SIZE // 2
-    draw.ellipse([156, 156, SIZE - 156, SIZE - 156], fill=(22, 163, 74))
-    draw.ellipse([186, 186, SIZE - 186, SIZE - 186], fill=(34, 197, 94))
-
-    # Stylized paper plane
-    plane = [
-        (728, 320),
-        (256, 518),
-        (414, 578),
-        (652, 396),
-        (468, 608),
-        (472, 738),
-        (548, 650),
-        (652, 728),
-    ]
-    draw.polygon([plane[0], plane[1], plane[2], plane[3]], fill=(255, 255, 255))
-    draw.polygon([plane[0], plane[4], plane[7]], fill=(240, 253, 244))
-    draw.polygon([plane[3], plane[4], plane[5], plane[6]], fill=(187, 247, 208))
+    for gy, row in enumerate(SPRITE):
+        for gx, ch in enumerate(row):
+            color = PALETTE[ch]
+            x0 = gx * SCALE
+            y0 = gy * SCALE
+            draw.rectangle([x0, y0, x0 + SCALE - 1, y0 + SCALE - 1], fill=color)
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     img.save(OUT, format="PNG")
     print(f"Generated {OUT}")
+
 
 if __name__ == "__main__":
     main()

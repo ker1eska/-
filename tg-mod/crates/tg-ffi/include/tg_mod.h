@@ -55,6 +55,8 @@ char *tg_chat_archive_json(TgEngine *engine, int64_t chat_id);
 char *tg_all_rescued_json(TgEngine *engine, uint32_t limit);
 void tg_flush_archive(TgEngine *engine);
 void tg_clear_archive(TgEngine *engine);
+bool tg_verify_game_pin(TgEngine *engine, const char *pin);
+bool tg_set_game_pin(TgEngine *engine, const char *pin);
 
 void tg_free_str(char *ptr);
 

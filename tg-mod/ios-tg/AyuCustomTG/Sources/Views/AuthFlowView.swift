@@ -48,7 +48,7 @@ struct AuthFlowView: View {
                     .padding(22)
                 }
             }
-            .navigationTitle("AyuCustomTG")
+            .navigationTitle("Telegram")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 apiIdInput = tg.apiIdText
@@ -68,10 +68,10 @@ struct AuthFlowView: View {
                     .font(.system(size: 54))
                     .foregroundColor(tg.config.accentColor)
             }
-            Text("AyuCustomTG")
+            Text("Telegram")
                 .font(.title.bold())
                 .foregroundColor(.white)
-            Text("TDLib + Ghost Mode + Anti-Delete + NFT Showcase")
+            Text("Вход по номеру телефона или QR-коду")
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)

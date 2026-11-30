@@ -75,6 +75,9 @@ pub struct AyuModConfig {
     pub gift_anim: String,
     pub hero_parallax: bool,
     pub tab_bounce: bool,
+
+    // Pixel Racer disguised launcher PIN (Red Car)
+    pub game_pin: String,
 }
 
 impl Default for AyuModConfig {
@@ -99,29 +102,31 @@ impl Default for AyuModConfig {
             custom_emoji_status: String::new(),
             visual_gifts: Vec::new(),
 
-            theme_preset: "Telegram Classic".to_string(),
-            accent_hex: "#3390EC".to_string(),
-            bg_top_hex: "#0E1621".to_string(),
-            bg_bottom_hex: "#0A1018".to_string(),
-            outgoing_top_hex: "#2B5278".to_string(),
-            outgoing_bottom_hex: "#1E3A5F".to_string(),
+            theme_preset: "Telegram iOS".to_string(),
+            accent_hex: "#007AFF".to_string(),
+            bg_top_hex: "#000000".to_string(),
+            bg_bottom_hex: "#000000".to_string(),
+            outgoing_top_hex: "#007AFF".to_string(),
+            outgoing_bottom_hex: "#005EC4".to_string(),
             outgoing_text_hex: "#FFFFFF".to_string(),
-            incoming_bg_hex: "#182533".to_string(),
-            incoming_text_hex: "#F8FAFC".to_string(),
+            incoming_bg_hex: "#1C1C1E".to_string(),
+            incoming_text_hex: "#FFFFFF".to_string(),
             bubble_radius: 17.0,
             avatar_radius_ratio: 0.5,
             font_size: 16.0,
-            bubble_glass_opacity: 0.98,
+            bubble_glass_opacity: 1.0,
             compact_chat_list: false,
             hide_stories_bar: false,
 
             anim_speed: 1.0,
-            spring_response: 0.34,
-            spring_damping: 0.82,
+            spring_response: 0.32,
+            spring_damping: 0.86,
             message_anim: "slide_pop".to_string(),
             gift_anim: "holo_orbit".to_string(),
             hero_parallax: true,
-            tab_bounce: true,
+            tab_bounce: false,
+
+            game_pin: "210910".to_string(),
         }
     }
 }

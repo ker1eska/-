@@ -49,6 +49,18 @@ struct ThemePreset: Identifiable {
 
     static let all: [ThemePreset] = [
         ThemePreset(
+            id: "telegram_ios",
+            name: "Telegram iOS",
+            accentHex: "#007AFF",
+            bgTopHex: "#000000",
+            bgBottomHex: "#000000",
+            outgoingTopHex: "#007AFF",
+            outgoingBottomHex: "#005EC4",
+            outgoingTextHex: "#FFFFFF",
+            incomingBgHex: "#1C1C1E",
+            incomingTextHex: "#FFFFFF"
+        ),
+        ThemePreset(
             id: "telegram_blue",
             name: "Telegram Classic",
             accentHex: "#3390EC",

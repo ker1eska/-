@@ -70,3 +70,25 @@ fn config_persists_visual_profile_and_animations() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn game_pin_defaults_and_updates() {
+    let dir = temp_dir("pin");
+    {
+        let mut eng = AyuEngine::open(&dir).unwrap();
+        assert_eq!(eng.config().game_pin, "210910");
+        assert!(eng.verify_game_pin("210910"));
+        assert!(!eng.verify_game_pin("000000"));
+        assert!(!eng.set_game_pin("12").unwrap());
+        assert!(!eng.set_game_pin("abcd").unwrap());
+        assert!(eng.set_game_pin("778899").unwrap());
+        assert!(eng.verify_game_pin("778899"));
+        assert!(!eng.verify_game_pin("210910"));
+    }
+
+    let eng = AyuEngine::open(&dir).unwrap();
+    assert!(eng.verify_game_pin("778899"));
+    assert!(!eng.verify_game_pin("210910"));
+
+    let _ = fs::remove_dir_all(&dir);
+}

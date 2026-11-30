@@ -2,7 +2,10 @@ import SwiftUI
 
 struct CustomizationStudioView: View {
     @ObservedObject var tg: TelegramService
+    var onLockToGame: (() -> Void)? = nil
     @State private var previewPop = false
+    @State private var newPinInput = ""
+    @State private var pinFeedback: String?
 
     private func update(_ block: (inout AyuModConfigModel) -> Void) {
         var next = tg.config
@@ -155,6 +158,29 @@ struct CustomizationStudioView: View {
                     }
                 }
 
+                Section("🔒 Скрытый вход (Красная машинка)") {
+                    SecureField("Новый код (4–12 цифр, базовый 210910)", text: $newPinInput)
+                        .keyboardType(.numberPad)
+                    Button("Сохранить новый код") {
+                        if tg.updateGamePin(newPinInput) {
+                            pinFeedback = "Код обновлён"
+                            newPinInput = ""
+                        } else {
+                            pinFeedback = "Введите 4–12 цифр"
+                        }
+                    }
+                    if let pinFeedback {
+                        Text(pinFeedback)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    if let onLockToGame {
+                        Button("Скрыть в игру «Машинки»") {
+                            onLockToGame()
+                        }
+                    }
+                }
+
                 Section("Аккаунт") {
                     Button("Выйти из Telegram", role: .destructive) {
                         Task { await tg.logOut() }
@@ -169,7 +195,7 @@ struct CustomizationStudioView: View {
                     endPoint: .bottom
                 )
             )
-            .navigationTitle("AyuMod Студия")
+            .navigationTitle("Настройки")
             .navigationBarTitleDisplayMode(.inline)
         }
     }
