@@ -423,13 +423,14 @@ final class TelegramService: ObservableObject {
             offset: -10,
             onlyLocal: false
         ) {
-            for msg in history.messages {
+            let msgs = history.messages ?? []
+            for msg in msgs {
                 ingestMessage(msg)
             }
             if !config.ghostDontReadMessages {
-                let ids = history.messages.map(\.id)
+                let ids = msgs.map(\.id)
                 if !ids.isEmpty {
-                    try? await client.viewMessages(chatId: chatId, forceRead: true, messageIds: ids, source: nil)
+                    _ = try? await client.viewMessages(chatId: chatId, forceRead: true, messageIds: ids, source: nil)
                 }
             }
         }

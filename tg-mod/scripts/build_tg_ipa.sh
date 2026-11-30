@@ -24,6 +24,7 @@ popd >/dev/null
 
 echo "==> 4. Building unsigned AyuTG.app via xcodebuild (resolves TDLibKit SPM)"
 rm -rf build_ios dist
+set +e
 xcodebuild \
   -project ios-tg/AyuCustomTG.xcodeproj \
   -scheme AyuCustomTG \
@@ -35,7 +36,15 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
-  ONLY_ACTIVE_ARCH=NO
+  ONLY_ACTIVE_ARCH=NO > xcodebuild.log 2>&1
+XC_STATUS=$?
+set -e
+
+if [ $XC_STATUS -ne 0 ]; then
+  echo "xcodebuild failed with exit code $XC_STATUS. Errors:" >&2
+  grep -E "error:|fatal error:|BUILD FAILED" xcodebuild.log | tail -n 60 >&2 || tail -n 60 xcodebuild.log >&2
+  exit $XC_STATUS
+fi
 
 APP_PATH="build_ios/Build/Products/Release-iphoneos/AyuTG.app"
 if [ ! -d "$APP_PATH" ]; then

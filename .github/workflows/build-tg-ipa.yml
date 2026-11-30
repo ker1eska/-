@@ -30,6 +30,15 @@ jobs:
           chmod +x scripts/build_tg_ipa.sh
           ./scripts/build_tg_ipa.sh
 
+      - name: Annotate Xcode errors on failure
+        if: failure()
+        run: |
+          if [ -f tg-mod/xcodebuild.log ]; then
+            grep -E "error:|fatal error:|BUILD FAILED|Undefined symbols" tg-mod/xcodebuild.log | tail -n 30 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+
       - name: Upload AyuCustomTG.ipa
         uses: actions/upload-artifact@v4
         with:

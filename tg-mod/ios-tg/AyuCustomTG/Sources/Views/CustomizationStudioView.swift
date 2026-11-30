@@ -64,7 +64,7 @@ struct CustomizationStudioView: View {
                     }
                 }
 
-                Section("🎛 Полная кастомизация цветов и геометрии") {
+                Section("🎨 Цвета интерфейса") {
                     ColorPicker("Акцент интерфейса", selection: colorBinding(\.accentHex))
                     ColorPicker("Фон верх", selection: colorBinding(\.bgTopHex))
                     ColorPicker("Фон низ", selection: colorBinding(\.bgBottomHex))
@@ -73,6 +73,9 @@ struct CustomizationStudioView: View {
                     ColorPicker("Текст своих пузырей", selection: colorBinding(\.outgoingTextHex))
                     ColorPicker("Чужие пузыри", selection: colorBinding(\.incomingBgHex))
                     ColorPicker("Текст чужих пузырей", selection: colorBinding(\.incomingTextHex))
+                }
+
+                Section("📐 Геометрия и шрифт") {
 
                     VStack(alignment: .leading) {
                         Text("Скругление пузырей: \(Int(tg.config.bubbleRadius))")
