@@ -48,7 +48,7 @@ final class TelegramService: ObservableObject {
 
     private var fileIdToMessage: [Int: (Int64, Int64)] = [:]
     private var requestedDownloads: Set<Int> = []
-    private var lastTypingSent: [Int64: Date] = [:]
+    private var lastTypingSent: [Int64: Foundation.Date] = [:]
 
     private enum Keys {
         static let apiId = "ayutg_api_id"
@@ -194,7 +194,7 @@ final class TelegramService: ObservableObject {
             archiveEngine.recordEdit(
                 chatId: u.chatId,
                 messageId: u.messageId,
-                editDate: Int64(Date().timeIntervalSince1970),
+                editDate: Int64(Foundation.Date().timeIntervalSince1970),
                 newText: newText
             )
             if var map = chatMessages[u.chatId], let old = map[u.messageId] {
@@ -214,7 +214,7 @@ final class TelegramService: ObservableObject {
                 archiveEngine.markDeleted(
                     chatId: u.chatId,
                     messageIds: u.messageIds,
-                    deletedAt: Int64(Date().timeIntervalSince1970)
+                    deletedAt: Int64(Foundation.Date().timeIntervalSince1970)
                 )
                 if !config.antiDelete {
                     var map = chatMessages[u.chatId] ?? [:]
@@ -453,7 +453,7 @@ final class TelegramService: ObservableObject {
 
     func notifyTypingIfAllowed(_ chatId: Int64) {
         guard !config.ghostDontSendTyping, let client else { return }
-        let now = Date()
+        let now = Foundation.Date()
         if let prev = lastTypingSent[chatId], now.timeIntervalSince(prev) < 4.0 { return }
         lastTypingSent[chatId] = now
         Task {

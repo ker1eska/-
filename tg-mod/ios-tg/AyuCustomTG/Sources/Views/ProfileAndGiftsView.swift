@@ -125,7 +125,7 @@ struct ProfileAndGiftsView: View {
     }
 
     private var profileHeroCard: some View {
-        let avatarPath = tg.me?.profilePhoto?.small.id.flatMap { tg.filePaths[$0] }
+        let avatarPath = tg.me?.profilePhoto.flatMap { tg.filePaths[$0.small.id] }
         let ratio = CGFloat(tg.config.avatarRadiusRatio)
 
         return VStack(spacing: 12) {

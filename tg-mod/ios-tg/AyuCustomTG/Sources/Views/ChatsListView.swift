@@ -161,7 +161,7 @@ private struct ChatRowView: View {
             ChatAvatarView(
                 title: chat.title,
                 fileId: chat.photo?.small.id,
-                filePath: chat.photo?.small.id.flatMap { tg.filePaths[$0] },
+                filePath: chat.photo.flatMap { tg.filePaths[$0.small.id] },
                 accent: tg.config.accentColor,
                 size: avatarSize,
                 cornerRadius: corner
@@ -208,7 +208,7 @@ private struct ChatRowView: View {
     }
 
     private func formatShortTime(_ ts: Int) -> String {
-        let d = Date(timeIntervalSince1970: TimeInterval(ts))
+        let d = Foundation.Date(timeIntervalSince1970: TimeInterval(ts))
         let f = DateFormatter()
         f.dateFormat = Calendar.current.isDateInToday(d) ? "HH:mm" : "dd.MM"
         return f.string(from: d)

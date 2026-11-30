@@ -376,7 +376,7 @@ private struct MessageBubbleRow: View {
     private func formatTime(_ ts: Int) -> String {
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
-        return f.string(from: Date(timeIntervalSince1970: TimeInterval(ts)))
+        return f.string(from: Foundation.Date(timeIntervalSince1970: TimeInterval(ts)))
     }
 }
 
@@ -396,7 +396,7 @@ private struct EditHistorySheet: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(edit.previousText)
                                 .font(.body)
-                            Text(Date(timeIntervalSince1970: TimeInterval(edit.timestamp)), style: .time)
+                            Text(Foundation.Date(timeIntervalSince1970: TimeInterval(edit.timestamp)), style: .time)
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                         }
