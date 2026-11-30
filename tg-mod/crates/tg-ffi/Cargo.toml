@@ -1,0 +1,13 @@
+[package]
+name = "tg-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "tg_ffi"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+tg-core = { path = "../tg-core" }
+serde_json = "1.0"

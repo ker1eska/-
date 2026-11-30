@@ -1,0 +1,38 @@
+name: Build AyuCustomTG IPA for Sideloadly
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'tg-mod/**'
+      - '.github/workflows/build-tg-ipa.yml'
+
+jobs:
+  build-tg-ipa:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain & iOS target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build unsigned AyuCustomTG.ipa for Sideloadly
+        run: |
+          cd tg-mod
+          chmod +x scripts/build_tg_ipa.sh
+          ./scripts/build_tg_ipa.sh
+
+      - name: Upload AyuCustomTG.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: AyuCustomTG-IPA
+          path: tg-mod/dist/AyuCustomTG.ipa
+          retention-days: 30

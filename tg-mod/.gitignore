@@ -1,0 +1,5 @@
+target/
+build_ios/
+dist/
+ios-tg/AyuCustomTG.xcodeproj/
+.DS_Store
