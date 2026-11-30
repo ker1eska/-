@@ -9,6 +9,9 @@ packages:
   TDLibKit:
     url: https://github.com/Swiftgram/TDLibKit
     exactVersion: 1.5.2-tdlib-1.8.71-ef2aa9a4
+  Lottie:
+    url: https://github.com/airbnb/lottie-ios
+    exactVersion: 4.6.1
 
 targets:
   AyuCustomTG:
@@ -35,9 +38,11 @@ targets:
           - "$(inherited)"
         OTHER_LDFLAGS:
           - "-ltg_ffi"
+          - "-lz"
           - "$(inherited)"
     dependencies:
       - package: TDLibKit
+      - package: Lottie
       - sdk: UIKit.framework
       - sdk: PhotosUI.framework
       - sdk: AVKit.framework

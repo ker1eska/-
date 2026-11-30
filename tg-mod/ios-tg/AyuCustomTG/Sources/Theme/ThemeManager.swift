@@ -11,7 +11,7 @@ extension Color {
         case 6:
             (r, g, b) = ((int >> 16) & 0xFF, (int >> 8) & 0xFF, int & 0xFF)
         default:
-            (r, g, b) = (34, 197, 94)
+            (r, g, b) = (51, 144, 236)
         }
         self.init(
             .sRGB,
@@ -49,6 +49,18 @@ struct ThemePreset: Identifiable {
 
     static let all: [ThemePreset] = [
         ThemePreset(
+            id: "telegram_blue",
+            name: "Telegram Classic",
+            accentHex: "#3390EC",
+            bgTopHex: "#0E1621",
+            bgBottomHex: "#0A1018",
+            outgoingTopHex: "#2B5278",
+            outgoingBottomHex: "#1E3A5F",
+            outgoingTextHex: "#FFFFFF",
+            incomingBgHex: "#182533",
+            incomingTextHex: "#F8FAFC"
+        ),
+        ThemePreset(
             id: "ayu_emerald",
             name: "Ayu Emerald",
             accentHex: "#22C55E",
@@ -85,18 +97,6 @@ struct ThemePreset: Identifiable {
             incomingTextHex: "#F5F3FF"
         ),
         ThemePreset(
-            id: "telegram_blue",
-            name: "Telegram Classic",
-            accentHex: "#38BDF8",
-            bgTopHex: "#0E1621",
-            bgBottomHex: "#0A1018",
-            outgoingTopHex: "#2B5278",
-            outgoingBottomHex: "#1E3A5F",
-            outgoingTextHex: "#FFFFFF",
-            incomingBgHex: "#182533",
-            incomingTextHex: "#F8FAFC"
-        ),
-        ThemePreset(
             id: "pure_oled",
             name: "Pure OLED",
             accentHex: "#FFFFFF",
@@ -121,52 +121,6 @@ struct ThemePreset: Identifiable {
             incomingTextHex: "#FFF1F2"
         ),
     ]
-}
-
-struct GiftTemplate: Identifiable {
-    let id: String
-    let title: String
-    let symbol: String
-    let defaultNumber: UInt32
-    let totalSupply: UInt32
-    let modelName: String
-    let backdropName: String
-    let rarityPermille: UInt16
-    let centerHex: String
-    let edgeHex: String
-    let accentHex: String
-
-    static let catalog: [GiftTemplate] = [
-        GiftTemplate(id: "pepe", title: "Plush Pepe", symbol: "🐸", defaultNumber: 777, totalSupply: 2800, modelName: "Emerald Crown", backdropName: "Cyber Mint", rarityPermille: 15, centerHex: "#16A34A", edgeHex: "#052E16", accentHex: "#4ADE80"),
-        GiftTemplate(id: "cap", title: "Durov's Cap", symbol: "🧢", defaultNumber: 1, totalSupply: 4999, modelName: "Obsidian Gold", backdropName: "Royal Night", rarityPermille: 8, centerHex: "#1D4ED8", edgeHex: "#090D1A", accentHex: "#60A5FA"),
-        GiftTemplate(id: "locket", title: "Heart Locket", symbol: "💖", defaultNumber: 21, totalSupply: 2000, modelName: "Ruby Velvet", backdropName: "Rose Nebula", rarityPermille: 12, centerHex: "#DB2777", edgeHex: "#500724", accentHex: "#F472B6"),
-        GiftTemplate(id: "shard", title: "Astral Shard", symbol: "💠", defaultNumber: 404, totalSupply: 3500, modelName: "Prism Core", backdropName: "Deep Nebula", rarityPermille: 10, centerHex: "#0284C7", edgeHex: "#082F49", accentHex: "#38BDF8"),
-        GiftTemplate(id: "gem", title: "Ion Gem", symbol: "💎", defaultNumber: 88, totalSupply: 5000, modelName: "Diamond Frost", backdropName: "Arctic Sky", rarityPermille: 18, centerHex: "#0EA5E9", edgeHex: "#0C4A6E", accentHex: "#7DD3FC"),
-        GiftTemplate(id: "cat", title: "Scared Cat", symbol: "🐈‍⬛", defaultNumber: 666, totalSupply: 6000, modelName: "Midnight Onyx", backdropName: "Eclipse", rarityPermille: 22, centerHex: "#7C3AED", edgeHex: "#2E1065", accentHex: "#C084FC"),
-        GiftTemplate(id: "bag", title: "Loot Bag", symbol: "💰", defaultNumber: 100, totalSupply: 8000, modelName: "Midas Touch", backdropName: "Amber Vault", rarityPermille: 25, centerHex: "#D97706", edgeHex: "#451A03", accentHex: "#FBBF24"),
-        GiftTemplate(id: "rose", title: "Eternal Rose", symbol: "🌹", defaultNumber: 14, totalSupply: 12000, modelName: "Crimson Bloom", backdropName: "Velvet Dusk", rarityPermille: 30, centerHex: "#E11D48", edgeHex: "#4C0519", accentHex: "#FB7185"),
-        GiftTemplate(id: "peach", title: "Precious Peach", symbol: "🍑", defaultNumber: 69, totalSupply: 3000, modelName: "Golden Nectar", backdropName: "Sunset Glow", rarityPermille: 14, centerHex: "#EA580C", edgeHex: "#431407", accentHex: "#FB923C"),
-        GiftTemplate(id: "cigar", title: "Vintage Cigar", symbol: "🥃", defaultNumber: 55, totalSupply: 4500, modelName: "Havana Oak", backdropName: "Mahogany", rarityPermille: 16, centerHex: "#B45309", edgeHex: "#291404", accentHex: "#F59E0B"),
-        GiftTemplate(id: "mushroom", title: "Spy Agaric", symbol: "🍄", defaultNumber: 333, totalSupply: 7500, modelName: "Neon Spore", backdropName: "Mystic Forest", rarityPermille: 20, centerHex: "#DC2626", edgeHex: "#450A0A", accentHex: "#F87171"),
-        GiftTemplate(id: "perfume", title: "Perfumed Bottle", symbol: "🧴", defaultNumber: 9, totalSupply: 5500, modelName: "Amethyst Crystal", backdropName: "Lavender Mist", rarityPermille: 11, centerHex: "#9333EA", edgeHex: "#3B0764", accentHex: "#D8B4FE"),
-    ]
-
-    func toModel(customNumber: UInt32? = nil) -> VisualNftGiftModel {
-        VisualNftGiftModel(
-            id: "gift_\(id)_\(UUID().uuidString.prefix(6))",
-            title: title,
-            symbol: symbol,
-            number: customNumber ?? defaultNumber,
-            totalSupply: totalSupply,
-            modelName: modelName,
-            backdropName: backdropName,
-            rarityPermille: rarityPermille,
-            centerHex: centerHex,
-            edgeHex: edgeHex,
-            accentHex: accentHex,
-            pinned: true
-        )
-    }
 }
 
 extension AyuModConfigModel {
@@ -202,7 +156,7 @@ extension AyuModConfigModel {
                 insertion: .move(edge: .trailing).combined(with: .opacity),
                 removal: .opacity
             )
-        default: // slide_pop
+        default:
             return .move(edge: .bottom).combined(with: .scale(scale: 0.94)).combined(with: .opacity)
         }
     }

@@ -2,27 +2,44 @@ import Foundation
 
 struct VisualNftGiftModel: Codable, Identifiable, Equatable, Hashable {
     var id: String
+    var slug: String
     var title: String
     var symbol: String
     var number: UInt32
     var totalSupply: UInt32
     var modelName: String
     var backdropName: String
+    var symbolName: String
     var rarityPermille: UInt16
     var centerHex: String
     var edgeHex: String
     var accentHex: String
+    var textHex: String
+    var stickerFileId: Int32
+    var stickerRemoteId: String
+    var stickerLocalPath: String
+    var stickerFormat: String
+    var symbolFileId: Int32
+    var symbolLocalPath: String
     var pinned: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id, title, symbol, number, pinned
+        case id, slug, title, symbol, number, pinned
         case totalSupply = "total_supply"
         case modelName = "model_name"
         case backdropName = "backdrop_name"
+        case symbolName = "symbol_name"
         case rarityPermille = "rarity_permille"
         case centerHex = "center_hex"
         case edgeHex = "edge_hex"
         case accentHex = "accent_hex"
+        case textHex = "text_hex"
+        case stickerFileId = "sticker_file_id"
+        case stickerRemoteId = "sticker_remote_id"
+        case stickerLocalPath = "sticker_local_path"
+        case stickerFormat = "sticker_format"
+        case symbolFileId = "symbol_file_id"
+        case symbolLocalPath = "symbol_local_path"
     }
 }
 
@@ -124,30 +141,30 @@ struct AyuModConfigModel: Codable, Equatable {
         disableAds: true,
         customPhoneEnabled: false,
         customPhone: "+888 0777 0001",
-        localPremiumBadge: true,
+        localPremiumBadge: false,
         localVerifiedBadge: false,
         customBioOverrideEnabled: false,
         customBio: "",
-        customEmojiStatus: "💎",
+        customEmojiStatus: "",
         visualGifts: [],
-        themePreset: "Ayu Emerald",
-        accentHex: "#22C55E",
-        bgTopHex: "#080C10",
-        bgBottomHex: "#020406",
-        outgoingTopHex: "#15803D",
-        outgoingBottomHex: "#14532D",
+        themePreset: "Telegram Classic",
+        accentHex: "#3390EC",
+        bgTopHex: "#0E1621",
+        bgBottomHex: "#0A1018",
+        outgoingTopHex: "#2B5278",
+        outgoingBottomHex: "#1E3A5F",
         outgoingTextHex: "#FFFFFF",
-        incomingBgHex: "#161B22",
-        incomingTextHex: "#F3F4F6",
-        bubbleRadius: 18.0,
+        incomingBgHex: "#182533",
+        incomingTextHex: "#F8FAFC",
+        bubbleRadius: 17.0,
         avatarRadiusRatio: 0.5,
-        fontSize: 15.5,
-        bubbleGlassOpacity: 0.94,
+        fontSize: 16.0,
+        bubbleGlassOpacity: 0.98,
         compactChatList: false,
         hideStoriesBar: false,
         animSpeed: 1.0,
-        springResponse: 0.36,
-        springDamping: 0.78,
+        springResponse: 0.34,
+        springDamping: 0.82,
         messageAnim: "slide_pop",
         giftAnim: "holo_orbit",
         heroParallax: true,

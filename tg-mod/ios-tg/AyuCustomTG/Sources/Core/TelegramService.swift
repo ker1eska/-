@@ -4,18 +4,41 @@ import SwiftUI
 import TDLibKit
 import UIKit
 
+enum ChatWriteState: Equatable {
+    case canWrite
+    case channelReadOnly(isMuted: Bool, needsJoin: Bool)
+    case restricted(reason: String, canJoin: Bool)
+}
+
+struct DisplayReaction: Identifiable, Hashable {
+    var id: String { emoji }
+    let emoji: String
+    let count: Int
+    let isChosen: Bool
+}
+
 struct DisplayMessage: Identifiable, Hashable {
     let id: Int64
     let chatId: Int64
     let senderName: String
     let isOutgoing: Bool
+    let isChannelPost: Bool
     let date: Int
     let editDate: Int
     let text: String
     let mediaKind: String
+    let stickerFormat: String
+    let stickerEmoji: String
     let fileId: Int?
     let localPath: String?
+    let thumbPath: String?
     let rescuedPath: String?
+    let mediaDuration: Int
+    let fileName: String
+    let viewCount: Int
+    let replyToSender: String?
+    let replyToText: String?
+    let reactions: [DisplayReaction]
     let isDeleted: Bool
     let wasTtl: Bool
     let edits: [EditSnapshotModel]
@@ -34,11 +57,21 @@ final class TelegramService: ObservableObject {
     @Published var authLoading = false
 
     @Published var me: User?
+    @Published var userFullInfos: [Int64: UserFullInfo] = [:]
     @Published var chats: [Int64: Chat] = [:]
     @Published var users: [Int64: User] = [:]
+    @Published var supergroups: [Int64: Supergroup] = [:]
+    @Published var basicGroups: [Int64: BasicGroup] = [:]
+    @Published var chatFolders: [ChatFolderInfo] = []
     @Published var chatMessages: [Int64: [Int64: Message]] = [:]
     @Published var filePaths: [Int: String] = [:]
+
     @Published var realGifts: [ReceivedGift] = []
+    @Published var availableGifts: [AvailableGift] = []
+    @Published var resaleGifts: [GiftForResale] = []
+    @Published var isLoadingMarket = false
+    @Published var marketError: String?
+
     @Published var rescuedArchive: [ArchivedMessageModel] = []
     @Published var activeChatId: Int64?
 
@@ -48,6 +81,9 @@ final class TelegramService: ObservableObject {
 
     private var fileIdToMessage: [Int: (Int64, Int64)] = [:]
     private var requestedDownloads: Set<Int> = []
+    private var requestedUsers: Set<Int64> = []
+    private var requestedSupergroups: Set<Int64> = []
+    private var requestedBasicGroups: Set<Int64> = []
     private var lastTypingSent: [Int64: Foundation.Date] = [:]
 
     private enum Keys {
@@ -137,9 +173,12 @@ final class TelegramService: ObservableObject {
                 break
             }
 
+        case .updateChatFolders(let u):
+            chatFolders = u.chatFolders
+
         case .updateNewChat(let u):
             chats[u.chat.id] = u.chat
-            prefetchChatPhoto(u.chat)
+            prefetchChatEntities(u.chat)
 
         case .updateChatTitle(let u):
             if let old = chats[u.chatId] {
@@ -149,7 +188,17 @@ final class TelegramService: ObservableObject {
         case .updateChatPhoto(let u):
             if let old = chats[u.chatId] {
                 chats[u.chatId] = rebuildChat(old, photo: u.photo)
-                if let chat = chats[u.chatId] { prefetchChatPhoto(chat) }
+                if let chat = chats[u.chatId] { prefetchChatEntities(chat) }
+            }
+
+        case .updateChatPermissions(let u):
+            if let old = chats[u.chatId] {
+                chats[u.chatId] = rebuildChat(old, permissions: u.permissions)
+            }
+
+        case .updateChatNotificationSettings(let u):
+            if let old = chats[u.chatId] {
+                chats[u.chatId] = rebuildChat(old, notificationSettings: u.notificationSettings)
             }
 
         case .updateChatLastMessage(let u):
@@ -180,11 +229,21 @@ final class TelegramService: ObservableObject {
 
         case .updateUser(let u):
             users[u.user.id] = u.user
+            if u.user.id == me?.id { me = u.user }
+
+        case .updateUserFullInfo(let u):
+            userFullInfos[u.userId] = u.userFullInfo
 
         case .updateUserStatus(let u):
             if let old = users[u.userId] {
                 users[u.userId] = rebuildUser(old, status: u.status)
             }
+
+        case .updateSupergroup(let u):
+            supergroups[u.supergroup.id] = u.supergroup
+
+        case .updateBasicGroup(let u):
+            basicGroups[u.basicGroup.id] = u.basicGroup
 
         case .updateNewMessage(let u):
             ingestMessage(u.message)
@@ -232,6 +291,7 @@ final class TelegramService: ObservableObject {
                     _ = archiveEngine.rescueMediaFile(chatId: cid, messageId: mid, srcPath: f.local.path)
                     refreshRescuedArchive()
                 }
+                syncEquippedGiftFileIfNeeded(fileId: f.id, localPath: f.local.path)
             }
 
         default:
@@ -249,7 +309,7 @@ final class TelegramService: ObservableObject {
         try? FileManager.default.createDirectory(at: filesDir, withIntermediateDirectories: true)
 
         do {
-            try await client.setTdlibParameters(
+            _ = try await client.setTdlibParameters(
                 apiHash: apiHashText,
                 apiId: apiId,
                 applicationVersion: "1.0",
@@ -270,14 +330,14 @@ final class TelegramService: ObservableObject {
         }
     }
 
-    // MARK: - Auth Actions
+    // MARK: - Auth
 
     func submitPhone(_ phone: String) async {
         guard let client else { return }
         authLoading = true
         authError = nil
         do {
-            try await client.setAuthenticationPhoneNumber(phoneNumber: phone, settings: nil)
+            _ = try await client.setAuthenticationPhoneNumber(phoneNumber: phone, settings: nil)
         } catch {
             authError = tdErrorMessage(error)
             authLoading = false
@@ -289,7 +349,7 @@ final class TelegramService: ObservableObject {
         authLoading = true
         authError = nil
         do {
-            try await client.requestQrCodeAuthentication(otherUserIds: nil)
+            _ = try await client.requestQrCodeAuthentication(otherUserIds: nil)
         } catch {
             authError = tdErrorMessage(error)
             authLoading = false
@@ -301,7 +361,7 @@ final class TelegramService: ObservableObject {
         authLoading = true
         authError = nil
         do {
-            try await client.checkAuthenticationCode(code: code)
+            _ = try await client.checkAuthenticationCode(code: code)
         } catch {
             authError = tdErrorMessage(error)
             authLoading = false
@@ -313,7 +373,7 @@ final class TelegramService: ObservableObject {
         authLoading = true
         authError = nil
         do {
-            try await client.checkAuthenticationPassword(password: password)
+            _ = try await client.checkAuthenticationPassword(password: password)
         } catch {
             authError = tdErrorMessage(error)
             authLoading = false
@@ -325,7 +385,7 @@ final class TelegramService: ObservableObject {
         authLoading = true
         authError = nil
         do {
-            try await client.registerUser(disableNotification: false, firstName: firstName, lastName: lastName)
+            _ = try await client.registerUser(disableNotification: false, firstName: firstName, lastName: lastName)
         } catch {
             authError = tdErrorMessage(error)
             authLoading = false
@@ -334,19 +394,19 @@ final class TelegramService: ObservableObject {
 
     func logOut() async {
         guard let client else { return }
-        try? await client.logOut()
+        _ = try? await client.logOut()
         chats.removeAll()
         chatMessages.removeAll()
         me = nil
     }
 
-    // MARK: - Data Loading & Ghost Mode
+    // MARK: - Data & Chats
 
     func syncOnlineOption() {
         guard let client else { return }
         let online = !config.ghostHideOnline
         Task {
-            try? await client.setOption(
+            _ = try? await client.setOption(
                 name: "online",
                 value: .optionValueBoolean(OptionValueBoolean(value: online))
             )
@@ -358,69 +418,218 @@ final class TelegramService: ObservableObject {
         if let user = try? await client.getMe() {
             self.me = user
             self.users[user.id] = user
+            if let small = user.profilePhoto?.small {
+                ensureFileDownloaded(small)
+            }
+            if let full = try? await client.getUserFullInfo(userId: user.id) {
+                self.userFullInfos[user.id] = full
+            }
             await loadMyGifts(userId: user.id)
         }
         await reloadChats()
+        await ensureEquippedGiftStickersCached()
     }
 
     func reloadChats() async {
         guard let client else { return }
-        if let res = try? await client.getChats(chatList: .chatListMain, limit: 80) {
+        // TDLib requires loadChats to actually populate chats from server/DB
+        _ = try? await client.loadChats(chatList: .chatListMain, limit: 100)
+        if let res = try? await client.getChats(chatList: .chatListMain, limit: 100) {
             for cid in res.chatIds {
                 if chats[cid] == nil, let chat = try? await client.getChat(chatId: cid) {
                     chats[cid] = chat
-                    prefetchChatPhoto(chat)
+                    prefetchChatEntities(chat)
                 }
             }
         }
     }
 
-    func loadMyGifts(userId: Int64) async {
-        guard let client else { return }
-        if let gifts = try? await client.getReceivedGifts(
-            businessConnectionId: nil,
-            collectionId: nil,
-            excludeHosted: false,
-            excludeNonUpgradable: false,
-            excludeSaved: false,
-            excludeUnlimited: false,
-            excludeUnsaved: false,
-            excludeUpgradable: false,
-            excludeUpgraded: false,
-            excludeWithoutColors: false,
-            limit: 40,
-            offset: "",
-            ownerId: .messageSenderUser(MessageSenderUser(userId: userId)),
-            sortByPrice: false
-        ) {
-            self.realGifts = gifts.gifts
-        }
-    }
-
-    var sortedChats: [Chat] {
+    func sortedChats(in list: ChatList = .chatListMain) -> [Chat] {
         chats.values
             .filter { chat in
-                chat.positions.contains { $0.list == .chatListMain && $0.order.rawValue > 0 }
+                chat.positions.contains { $0.list == list && $0.order.rawValue > 0 }
             }
             .sorted { lhs, rhs in
-                let lo = lhs.positions.first(where: { $0.list == .chatListMain })?.order.rawValue ?? 0
-                let ro = rhs.positions.first(where: { $0.list == .chatListMain })?.order.rawValue ?? 0
+                let lo = lhs.positions.first(where: { $0.list == list })?.order.rawValue ?? 0
+                let ro = rhs.positions.first(where: { $0.list == list })?.order.rawValue ?? 0
                 if lo != ro { return lo > ro }
                 return lhs.id > rhs.id
             }
     }
 
+    func isChatMuted(_ chat: Chat) -> Bool {
+        chat.notificationSettings.muteFor > 0
+    }
+
+    func isChatPinned(_ chat: Chat, list: ChatList = .chatListMain) -> Bool {
+        chat.positions.first(where: { $0.list == list })?.isPinned ?? false
+    }
+
+    func isChatOnline(_ chat: Chat) -> Bool {
+        if case .chatTypePrivate(let p) = chat.type, let u = users[p.userId] {
+            if case .userStatusOnline = u.status { return true }
+        }
+        return false
+    }
+
+    func chatSubtitle(_ chat: Chat) -> String {
+        switch chat.type {
+        case .chatTypePrivate(let p):
+            if let u = users[p.userId] {
+                if case .userTypeBot = u.type { return "бот" }
+                switch u.status {
+                case .userStatusOnline: return "в сети"
+                case .userStatusOffline(let off):
+                    let d = Foundation.Date(timeIntervalSince1970: TimeInterval(off.wasOnline))
+                    let f = DateFormatter()
+                    f.dateFormat = Calendar.current.isDateInToday(d) ? "'был(а) в' HH:mm" : "'был(а)' dd.MM"
+                    return f.string(from: d)
+                case .userStatusRecently: return "был(а) недавно"
+                case .userStatusLastWeek: return "был(а) на этой неделе"
+                case .userStatusLastMonth: return "был(а) в этом месяце"
+                default: return "был(а) давно"
+                }
+            }
+            return "Telegram"
+        case .chatTypeBasicGroup(let b):
+            if let bg = basicGroups[b.basicGroupId] {
+                return "\(bg.memberCount) участников"
+            }
+            return "группа"
+        case .chatTypeSupergroup(let s):
+            if let sg = supergroups[s.supergroupId] {
+                return sg.isChannel ? "\(sg.memberCount) подписчиков" : "\(sg.memberCount) участников"
+            }
+            return s.isChannel ? "канал" : "группа"
+        case .chatTypeSecret:
+            return "секретный чат"
+        }
+    }
+
+    func chatWriteState(for chatId: Int64) -> ChatWriteState {
+        guard let chat = chats[chatId] else { return .canWrite }
+        let muted = isChatMuted(chat)
+
+        switch chat.type {
+        case .chatTypePrivate, .chatTypeSecret:
+            return .canWrite
+
+        case .chatTypeBasicGroup(let b):
+            if let bg = basicGroups[b.basicGroupId] {
+                switch bg.status {
+                case .chatMemberStatusCreator, .chatMemberStatusAdministrator:
+                    return .canWrite
+                case .chatMemberStatusLeft:
+                    return .restricted(reason: "Вы вышли из группы", canJoin: true)
+                case .chatMemberStatusBanned:
+                    return .restricted(reason: "Вы заблокированы в группе", canJoin: false)
+                case .chatMemberStatusRestricted(let r):
+                    if !r.permissions.canSendBasicMessages {
+                        return .restricted(reason: "Отправка сообщений ограничена", canJoin: false)
+                    }
+                    return .canWrite
+                case .chatMemberStatusMember:
+                    return chat.permissions.canSendBasicMessages
+                        ? .canWrite
+                        : .restricted(reason: "Отправка сообщений отключена", canJoin: false)
+                }
+            }
+            return chat.permissions.canSendBasicMessages
+                ? .canWrite
+                : .restricted(reason: "Отправка сообщений отключена", canJoin: false)
+
+        case .chatTypeSupergroup(let s):
+            if let sg = supergroups[s.supergroupId] {
+                if sg.isChannel {
+                    switch sg.status {
+                    case .chatMemberStatusCreator:
+                        return .canWrite
+                    case .chatMemberStatusAdministrator(let adm):
+                        return adm.rights.canPostMessages
+                            ? .canWrite
+                            : .channelReadOnly(isMuted: muted, needsJoin: false)
+                    case .chatMemberStatusLeft:
+                        return .channelReadOnly(isMuted: muted, needsJoin: true)
+                    default:
+                        return .channelReadOnly(isMuted: muted, needsJoin: false)
+                    }
+                } else {
+                    switch sg.status {
+                    case .chatMemberStatusCreator, .chatMemberStatusAdministrator:
+                        return .canWrite
+                    case .chatMemberStatusLeft:
+                        return .restricted(reason: "Вы не участник группы", canJoin: true)
+                    case .chatMemberStatusBanned:
+                        return .restricted(reason: "Вы заблокированы", canJoin: false)
+                    case .chatMemberStatusRestricted(let r):
+                        return r.permissions.canSendBasicMessages
+                            ? .canWrite
+                            : .restricted(reason: "Вы ограничены в отправке сообщений", canJoin: false)
+                    case .chatMemberStatusMember:
+                        return chat.permissions.canSendBasicMessages
+                            ? .canWrite
+                            : .restricted(reason: "Отправка сообщений отключена администратором", canJoin: false)
+                    }
+                }
+            } else if s.isChannel {
+                return .channelReadOnly(isMuted: muted, needsJoin: false)
+            }
+            return chat.permissions.canSendBasicMessages
+                ? .canWrite
+                : .restricted(reason: "Отправка сообщений отключена", canJoin: false)
+        }
+    }
+
+    func toggleChatMute(_ chatId: Int64) async {
+        guard let client, let chat = chats[chatId] else { return }
+        let cur = chat.notificationSettings
+        let nextMute = cur.muteFor > 0 ? 0 : 2_000_000_000
+        let updated = ChatNotificationSettings(
+            disableMentionNotifications: cur.disableMentionNotifications,
+            disablePinnedMessageNotifications: cur.disablePinnedMessageNotifications,
+            muteFor: nextMute,
+            muteStories: cur.muteStories,
+            showPreview: cur.showPreview,
+            showStoryPoster: cur.showStoryPoster,
+            soundId: cur.soundId,
+            storySoundId: cur.storySoundId,
+            useDefaultDisableMentionNotifications: cur.useDefaultDisableMentionNotifications,
+            useDefaultDisablePinnedMessageNotifications: cur.useDefaultDisablePinnedMessageNotifications,
+            useDefaultMuteFor: false,
+            useDefaultMuteStories: cur.useDefaultMuteStories,
+            useDefaultShowPreview: cur.useDefaultShowPreview,
+            useDefaultShowStoryPoster: cur.useDefaultShowStoryPoster,
+            useDefaultSound: cur.useDefaultSound,
+            useDefaultStorySound: cur.useDefaultStorySound
+        )
+        _ = try? await client.setChatNotificationSettings(chatId: chatId, notificationSettings: updated)
+    }
+
+    func joinChat(_ chatId: Int64) async {
+        guard let client else { return }
+        _ = try? await client.joinChat(chatId: chatId)
+        if let chat = chats[chatId] {
+            prefetchChatEntities(chat)
+        }
+    }
+
     func openChatRoom(_ chatId: Int64) async {
         guard let client else { return }
         activeChatId = chatId
-        try? await client.openChat(chatId: chatId)
+        if let chat = chats[chatId] {
+            prefetchChatEntities(chat)
+        } else if let fetched = try? await client.getChat(chatId: chatId) {
+            chats[chatId] = fetched
+            prefetchChatEntities(fetched)
+        }
 
-        let fromId = chats[chatId]?.lastMessage?.id ?? 0
+        _ = try? await client.openChat(chatId: chatId)
+
         if let history = try? await client.getChatHistory(
             chatId: chatId,
-            fromMessageId: fromId,
+            fromMessageId: 0,
+            offset: 0,
             limit: 50,
-            offset: -10,
             onlyLocal: false
         ) {
             let msgs = history.messages ?? []
@@ -436,11 +645,28 @@ final class TelegramService: ObservableObject {
         }
     }
 
+    func loadOlderHistory(_ chatId: Int64) async {
+        guard let client else { return }
+        let oldest = chatMessages[chatId]?.values.min(by: { $0.id < $1.id })?.id ?? 0
+        guard oldest > 0 else { return }
+        if let history = try? await client.getChatHistory(
+            chatId: chatId,
+            fromMessageId: oldest,
+            offset: 0,
+            limit: 40,
+            onlyLocal: false
+        ) {
+            for msg in (history.messages ?? []) {
+                ingestMessage(msg)
+            }
+        }
+    }
+
     func closeChatRoom(_ chatId: Int64) {
         if activeChatId == chatId { activeChatId = nil }
         guard let client else { return }
         Task {
-            try? await client.closeChat(chatId: chatId)
+            _ = try? await client.closeChat(chatId: chatId)
         }
     }
 
@@ -448,16 +674,17 @@ final class TelegramService: ObservableObject {
         guard let client else { return }
         let ids = (chatMessages[chatId]?.values.map(\.id)) ?? []
         guard !ids.isEmpty else { return }
-        try? await client.viewMessages(chatId: chatId, forceRead: true, messageIds: ids, source: nil)
+        _ = try? await client.viewMessages(chatId: chatId, forceRead: true, messageIds: ids, source: nil)
     }
 
     func notifyTypingIfAllowed(_ chatId: Int64) {
         guard !config.ghostDontSendTyping, let client else { return }
+        guard case .canWrite = chatWriteState(for: chatId) else { return }
         let now = Foundation.Date()
         if let prev = lastTypingSent[chatId], now.timeIntervalSince(prev) < 4.0 { return }
         lastTypingSent[chatId] = now
         Task {
-            try? await client.sendChatAction(
+            _ = try? await client.sendChatAction(
                 action: .chatActionTyping,
                 businessConnectionId: nil,
                 chatId: chatId,
@@ -468,6 +695,7 @@ final class TelegramService: ObservableObject {
 
     func sendTextMessage(chatId: Int64, text: String, replyToId: Int64? = nil) async {
         guard let client else { return }
+        guard case .canWrite = chatWriteState(for: chatId) else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
@@ -499,8 +727,44 @@ final class TelegramService: ObservableObject {
         }
     }
 
+    func editMessage(chatId: Int64, messageId: Int64, newText: String) async {
+        guard let client else { return }
+        let trimmed = newText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let content = InputMessageContent.inputMessageText(
+            InputMessageText(
+                clearDraft: false,
+                linkPreviewOptions: nil,
+                text: FormattedText(entities: [], text: trimmed)
+            )
+        )
+        _ = try? await client.editMessageText(
+            chatId: chatId,
+            inputMessageContent: content,
+            messageId: messageId,
+            replyMarkup: nil
+        )
+    }
+
+    func toggleReaction(chatId: Int64, messageId: Int64, emoji: String, alreadyChosen: Bool) async {
+        guard let client else { return }
+        let rt = ReactionType.reactionTypeEmoji(ReactionTypeEmoji(emoji: emoji))
+        if alreadyChosen {
+            _ = try? await client.removeMessageReaction(chatId: chatId, messageId: messageId, reactionType: rt)
+        } else {
+            _ = try? await client.addMessageReaction(
+                chatId: chatId,
+                isBig: false,
+                messageId: messageId,
+                reactionType: rt,
+                updateRecentReactions: true
+            )
+        }
+    }
+
     func sendPhotoFile(chatId: Int64, path: String, width: Int, height: Int, caption: String = "") async {
         guard let client else { return }
+        guard case .canWrite = chatWriteState(for: chatId) else { return }
         let cap = caption.isEmpty ? nil : FormattedText(entities: [], text: caption)
         let inputPhoto = InputPhoto(
             addedStickerFileIds: [],
@@ -533,6 +797,7 @@ final class TelegramService: ObservableObject {
 
     func sendVideoFile(chatId: Int64, path: String, width: Int, height: Int, duration: Int, caption: String = "") async {
         guard let client else { return }
+        guard case .canWrite = chatWriteState(for: chatId) else { return }
         let cap = caption.isEmpty ? nil : FormattedText(entities: [], text: caption)
         let inputVideo = InputVideo(
             addedStickerFileIds: [],
@@ -568,7 +833,7 @@ final class TelegramService: ObservableObject {
 
     func deleteMessage(chatId: Int64, messageId: Int64, forAll: Bool) async {
         guard let client else { return }
-        try? await client.deleteMessages(chatId: chatId, messageIds: [messageId], revoke: forAll)
+        _ = try? await client.deleteMessages(chatId: chatId, messageIds: [messageId], revoke: forAll)
     }
 
     func ensureFileDownloaded(_ file: File, messageContext: (Int64, Int64)? = nil) {
@@ -580,6 +845,7 @@ final class TelegramService: ObservableObject {
             if let (cid, mid) = messageContext, config.saveTtlMedia {
                 _ = archiveEngine.rescueMediaFile(chatId: cid, messageId: mid, srcPath: file.local.path)
             }
+            syncEquippedGiftFileIfNeeded(fileId: file.id, localPath: file.local.path)
             return
         }
         guard !requestedDownloads.contains(file.id), let client else { return }
@@ -593,11 +859,266 @@ final class TelegramService: ObservableObject {
                 synchronous: false
             ), updated.local.isDownloadingCompleted, !updated.local.path.isEmpty {
                 filePaths[updated.id] = updated.local.path
+                syncEquippedGiftFileIfNeeded(fileId: updated.id, localPath: updated.local.path)
             }
         }
     }
 
-    // MARK: - Display Merging (Live + Rust Archive)
+    // MARK: - Real Telegram NFT Gifts & StarGifts
+
+    func loadMyGifts(userId: Int64) async {
+        guard let client else { return }
+        if let gifts = try? await client.getReceivedGifts(
+            businessConnectionId: nil,
+            collectionId: nil,
+            excludeHosted: false,
+            excludeNonUpgradable: false,
+            excludeSaved: false,
+            excludeUnlimited: false,
+            excludeUnsaved: false,
+            excludeUpgradable: false,
+            excludeUpgraded: false,
+            excludeWithoutColors: false,
+            limit: 40,
+            offset: "",
+            ownerId: .messageSenderUser(MessageSenderUser(userId: userId)),
+            sortByPrice: false
+        ) {
+            self.realGifts = gifts.gifts
+            for rg in gifts.gifts {
+                switch rg.gift {
+                case .sentGiftRegular(let reg):
+                    ensureFileDownloaded(reg.gift.sticker.sticker)
+                    if let thumb = reg.gift.sticker.thumbnail { ensureFileDownloaded(thumb.file) }
+                case .sentGiftUpgraded(let upg):
+                    ensureFileDownloaded(upg.gift.model.sticker.sticker)
+                    ensureFileDownloaded(upg.gift.symbol.sticker.sticker)
+                }
+            }
+        }
+    }
+
+    func loadLiveNftMarket() async {
+        guard let client else { return }
+        isLoadingMarket = true
+        marketError = nil
+        defer { isLoadingMarket = false }
+
+        do {
+            let avail = try await client.getAvailableGifts()
+            self.availableGifts = avail.gifts
+            for ag in avail.gifts {
+                ensureFileDownloaded(ag.gift.sticker.sticker)
+                if let th = ag.gift.sticker.thumbnail { ensureFileDownloaded(th.file) }
+            }
+
+            // Fetch real NFT UpgradedGifts from Telegram resale market across top collectible collections
+            var collected: [GiftForResale] = []
+            let upgradeable = avail.gifts.filter { $0.resaleCount > 0 }.prefix(6)
+            for ag in upgradeable {
+                if let res = try? await client.searchGiftsForResale(
+                    attributes: nil,
+                    forCrafting: false,
+                    forFragment: false,
+                    forGrams: false,
+                    forStars: false,
+                    giftId: ag.gift.id,
+                    limit: 10,
+                    offset: "",
+                    order: nil
+                ) {
+                    collected.append(contentsOf: res.gifts)
+                }
+            }
+            self.resaleGifts = collected
+            for item in collected {
+                ensureFileDownloaded(item.gift.model.sticker.sticker)
+                if let th = item.gift.model.sticker.thumbnail { ensureFileDownloaded(th.file) }
+                ensureFileDownloaded(item.gift.symbol.sticker.sticker)
+            }
+        } catch {
+            marketError = tdErrorMessage(error)
+        }
+    }
+
+    func lookupAndEquipNft(slugOrUrl: String) async -> String? {
+        guard let client else { return "TDLib не подключён" }
+        var slug = slugOrUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let range = slug.range(of: "t.me/nft/", options: .caseInsensitive) {
+            slug = String(slug[range.upperBound...])
+        }
+        if let qIdx = slug.firstIndex(of: "?") {
+            slug = String(slug[..<qIdx])
+        }
+        slug = slug.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !slug.isEmpty else { return "Введите имя NFT (например PlushPepe-1)" }
+
+        do {
+            let upg = try await client.getUpgradedGift(name: slug)
+            await equipUpgradedGift(upg)
+            return nil
+        } catch {
+            return tdErrorMessage(error)
+        }
+    }
+
+    func equipUpgradedGift(_ upg: UpgradedGift) async {
+        let modelSticker = upg.model.sticker
+        let symSticker = upg.symbol.sticker
+        ensureFileDownloaded(modelSticker.sticker)
+        ensureFileDownloaded(symSticker.sticker)
+
+        let modelPath = await resolveAndCopyGiftSticker(modelSticker, key: "nft_\(upg.name)_model")
+        let symPath = await resolveAndCopyGiftSticker(symSticker, key: "nft_\(upg.name)_sym")
+
+        let item = VisualNftGiftModel(
+            id: "nft_\(upg.name)_\(UUID().uuidString.prefix(5))",
+            slug: upg.name,
+            title: upg.title,
+            symbol: symSticker.emoji.isEmpty ? "🎁" : symSticker.emoji,
+            number: UInt32(max(1, upg.number)),
+            totalSupply: UInt32(max(1, upg.totalUpgradedCount)),
+            modelName: upg.model.name,
+            backdropName: upg.backdrop.name,
+            symbolName: upg.symbol.name,
+            rarityPermille: 10,
+            centerHex: String(format: "#%06X", upg.backdrop.colors.centerColor & 0xFFFFFF),
+            edgeHex: String(format: "#%06X", upg.backdrop.colors.edgeColor & 0xFFFFFF),
+            accentHex: String(format: "#%06X", upg.backdrop.colors.symbolColor & 0xFFFFFF),
+            textHex: String(format: "#%06X", upg.backdrop.colors.textColor & 0xFFFFFF),
+            stickerFileId: Int32(modelSticker.sticker.id),
+            stickerRemoteId: modelSticker.sticker.remote.id,
+            stickerLocalPath: modelPath,
+            stickerFormat: stickerFormatName(modelSticker.format),
+            symbolFileId: Int32(symSticker.sticker.id),
+            symbolLocalPath: symPath,
+            pinned: true
+        )
+
+        var next = config
+        next.visualGifts.insert(item, at: 0)
+        saveConfig(next)
+    }
+
+    func equipRegularGift(_ gift: Gift, title: String) async {
+        let st = gift.sticker
+        ensureFileDownloaded(st.sticker)
+        let localPath = await resolveAndCopyGiftSticker(st, key: "reg_\(gift.id.rawValue)")
+
+        let center = gift.background?.centerColor ?? 0x1D4ED8
+        let edge = gift.background?.edgeColor ?? 0x090D1A
+        let text = gift.background?.textColor ?? 0xFFFFFF
+
+        let item = VisualNftGiftModel(
+            id: "gift_\(gift.id.rawValue)_\(UUID().uuidString.prefix(5))",
+            slug: "",
+            title: title.isEmpty ? "Telegram Gift" : title,
+            symbol: st.emoji.isEmpty ? "🎁" : st.emoji,
+            number: UInt32.random(in: 1...999),
+            totalSupply: 10000,
+            modelName: "Telegram StarGift",
+            backdropName: "Official",
+            symbolName: st.emoji,
+            rarityPermille: 50,
+            centerHex: String(format: "#%06X", center & 0xFFFFFF),
+            edgeHex: String(format: "#%06X", edge & 0xFFFFFF),
+            accentHex: String(format: "#%06X", text & 0xFFFFFF),
+            textHex: String(format: "#%06X", text & 0xFFFFFF),
+            stickerFileId: Int32(st.sticker.id),
+            stickerRemoteId: st.sticker.remote.id,
+            stickerLocalPath: localPath,
+            stickerFormat: stickerFormatName(st.format),
+            symbolFileId: 0,
+            symbolLocalPath: "",
+            pinned: true
+        )
+
+        var next = config
+        next.visualGifts.insert(item, at: 0)
+        saveConfig(next)
+    }
+
+    private func resolveAndCopyGiftSticker(_ sticker: Sticker, key: String) async -> String {
+        let fmt = stickerFormatName(sticker.format)
+        var srcPath = filePaths[sticker.sticker.id]
+            ?? (sticker.sticker.local.isDownloadingCompleted ? sticker.sticker.local.path : nil)
+
+        if srcPath == nil, let client {
+            if let downloaded = try? await client.downloadFile(
+                fileId: sticker.sticker.id,
+                limit: 0,
+                offset: 0,
+                priority: 32,
+                synchronous: true
+            ), !downloaded.local.path.isEmpty {
+                srcPath = downloaded.local.path
+                filePaths[downloaded.id] = downloaded.local.path
+            }
+        }
+
+        guard let srcPath, FileManager.default.fileExists(atPath: srcPath) else {
+            return ""
+        }
+        return copyStickerToAppSupport(srcPath: srcPath, key: key, ext: fmt) ?? srcPath
+    }
+
+    private func copyStickerToAppSupport(srcPath: String, key: String, ext: String) -> String? {
+        let appSup = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let dir = appSup.appendingPathComponent("AyuModData/nft_stickers", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let safeKey = key.replacingOccurrences(of: "/", with: "_")
+        let dest = dir.appendingPathComponent("\(safeKey).\(ext)")
+        if FileManager.default.fileExists(atPath: dest.path) {
+            return dest.path
+        }
+        try? FileManager.default.copyItem(at: URL(fileURLWithPath: srcPath), to: dest)
+        return FileManager.default.fileExists(atPath: dest.path) ? dest.path : nil
+    }
+
+    private func ensureEquippedGiftStickersCached() async {
+        guard let client else { return }
+        for gift in config.visualGifts {
+            if !gift.stickerLocalPath.isEmpty && FileManager.default.fileExists(atPath: gift.stickerLocalPath) {
+                continue
+            }
+            if !gift.stickerRemoteId.isEmpty,
+               let file = try? await client.getRemoteFile(fileType: nil, remoteFileId: gift.stickerRemoteId) {
+                ensureFileDownloaded(file)
+            }
+        }
+    }
+
+    private func syncEquippedGiftFileIfNeeded(fileId: Int, localPath: String) {
+        var changed = false
+        var next = config
+        for i in next.visualGifts.indices {
+            if next.visualGifts[i].stickerFileId == Int32(fileId) && next.visualGifts[i].stickerLocalPath != localPath {
+                if let cached = copyStickerToAppSupport(
+                    srcPath: localPath,
+                    key: next.visualGifts[i].id,
+                    ext: next.visualGifts[i].stickerFormat.isEmpty ? "tgs" : next.visualGifts[i].stickerFormat
+                ) {
+                    next.visualGifts[i].stickerLocalPath = cached
+                    changed = true
+                }
+            }
+            if next.visualGifts[i].symbolFileId == Int32(fileId) && next.visualGifts[i].symbolLocalPath != localPath {
+                if let cached = copyStickerToAppSupport(
+                    srcPath: localPath,
+                    key: "\(next.visualGifts[i].id)_sym",
+                    ext: "tgs"
+                ) {
+                    next.visualGifts[i].symbolLocalPath = cached
+                    changed = true
+                }
+            }
+        }
+        if changed {
+            saveConfig(next)
+        }
+    }
+
+    // MARK: - Display Merging
 
     func displayMessages(for chatId: Int64) -> [DisplayMessage] {
         let liveMap = chatMessages[chatId] ?? [:]
@@ -619,24 +1140,42 @@ final class TelegramService: ObservableObject {
             let arch = archivedMap[mid]
             if let msg = liveMap[mid] {
                 let sender = resolveSenderName(msg.senderId)
-                let (kind, file) = extractMediaInfo(msg.content)
-                if let file {
+                let info = extractMediaFull(msg.content)
+                if let file = info.file {
                     ensureFileDownloaded(file, messageContext: (chatId, msg.id))
                 }
-                let localPath = file.flatMap { filePaths[$0.id] ?? ($0.local.isDownloadingCompleted ? $0.local.path : nil) }
+                if let thumb = info.thumbFile {
+                    ensureFileDownloaded(thumb)
+                }
+                let localPath = info.file.flatMap { filePaths[$0.id] ?? ($0.local.isDownloadingCompleted ? $0.local.path : nil) }
+                let thumbPath = info.thumbFile.flatMap { filePaths[$0.id] ?? ($0.local.isDownloadingCompleted ? $0.local.path : nil) }
                 let wasTtl = msg.selfDestructType != nil || !msg.canBeSaved || (arch?.wasTtl ?? false)
+
+                let (replySender, replyText) = resolveReplyPreview(msg.replyTo, in: chatId)
+                let reactions = extractReactions(msg.interactionInfo)
+
                 result.append(DisplayMessage(
                     id: msg.id,
                     chatId: chatId,
                     senderName: sender,
                     isOutgoing: msg.isOutgoing,
+                    isChannelPost: msg.isChannelPost,
                     date: msg.date,
                     editDate: msg.editDate,
                     text: extractText(msg.content),
-                    mediaKind: kind,
-                    fileId: file?.id,
+                    mediaKind: info.kind,
+                    stickerFormat: info.stickerFormat,
+                    stickerEmoji: info.stickerEmoji,
+                    fileId: info.file?.id,
                     localPath: localPath,
+                    thumbPath: thumbPath,
                     rescuedPath: arch?.savedMediaPath,
+                    mediaDuration: info.duration,
+                    fileName: info.fileName,
+                    viewCount: msg.interactionInfo?.viewCount ?? 0,
+                    replyToSender: replySender,
+                    replyToText: replyText,
+                    reactions: reactions,
                     isDeleted: arch?.isDeleted ?? false,
                     wasTtl: wasTtl,
                     edits: arch?.edits ?? []
@@ -647,13 +1186,23 @@ final class TelegramService: ObservableObject {
                     chatId: arch.chatId,
                     senderName: arch.senderName,
                     isOutgoing: arch.isOutgoing,
+                    isChannelPost: false,
                     date: Int(arch.timestamp),
                     editDate: 0,
                     text: arch.text,
                     mediaKind: arch.mediaKind,
+                    stickerFormat: "tgs",
+                    stickerEmoji: "",
                     fileId: nil,
                     localPath: arch.savedMediaPath,
+                    thumbPath: nil,
                     rescuedPath: arch.savedMediaPath,
+                    mediaDuration: 0,
+                    fileName: "",
+                    viewCount: 0,
+                    replyToSender: nil,
+                    replyToText: nil,
+                    reactions: [],
                     isDeleted: true,
                     wasTtl: arch.wasTtl,
                     edits: arch.edits
@@ -669,15 +1218,59 @@ final class TelegramService: ObservableObject {
         rescuedArchive = archiveEngine.allRescued()
     }
 
-    // MARK: - Helpers
+    // MARK: - Entity Prefetch & Parsing
+
+    private func prefetchChatEntities(_ chat: Chat) {
+        if let small = chat.photo?.small {
+            ensureFileDownloaded(small)
+        }
+        switch chat.type {
+        case .chatTypePrivate(let p):
+            fetchUserIfNeeded(p.userId)
+        case .chatTypeSecret(let s):
+            fetchUserIfNeeded(s.userId)
+        case .chatTypeSupergroup(let s):
+            if supergroups[s.supergroupId] == nil && !requestedSupergroups.contains(s.supergroupId), let client {
+                requestedSupergroups.insert(s.supergroupId)
+                Task {
+                    if let sg = try? await client.getSupergroup(supergroupId: s.supergroupId) {
+                        self.supergroups[sg.id] = sg
+                    }
+                }
+            }
+        case .chatTypeBasicGroup(let b):
+            if basicGroups[b.basicGroupId] == nil && !requestedBasicGroups.contains(b.basicGroupId), let client {
+                requestedBasicGroups.insert(b.basicGroupId)
+                Task {
+                    if let bg = try? await client.getBasicGroup(basicGroupId: b.basicGroupId) {
+                        self.basicGroups[bg.id] = bg
+                    }
+                }
+            }
+        }
+    }
+
+    private func fetchUserIfNeeded(_ userId: Int64) {
+        guard users[userId] == nil && !requestedUsers.contains(userId), let client else { return }
+        requestedUsers.insert(userId)
+        Task {
+            if let user = try? await client.getUser(userId: userId) {
+                self.users[user.id] = user
+            }
+        }
+    }
 
     private func ingestMessage(_ msg: Message) {
         var map = chatMessages[msg.chatId] ?? [:]
         map[msg.id] = msg
         chatMessages[msg.chatId] = map
 
+        if case .messageSenderUser(let u) = msg.senderId {
+            fetchUserIfNeeded(u.userId)
+        }
+
         let text = extractText(msg.content)
-        let (kind, file) = extractMediaInfo(msg.content)
+        let info = extractMediaFull(msg.content)
         let wasTtl = msg.selfDestructType != nil || !msg.canBeSaved
         let sender = resolveSenderName(msg.senderId)
 
@@ -688,11 +1281,11 @@ final class TelegramService: ObservableObject {
             isOutgoing: msg.isOutgoing,
             timestamp: Int64(msg.date),
             text: text,
-            mediaKind: kind,
+            mediaKind: info.kind,
             wasTtl: wasTtl
         )
 
-        if let file {
+        if let file = info.file {
             if wasTtl && config.saveTtlMedia {
                 ensureFileDownloaded(file, messageContext: (msg.chatId, msg.id))
             } else if file.local.isDownloadingCompleted && !file.local.path.isEmpty {
@@ -701,61 +1294,110 @@ final class TelegramService: ObservableObject {
         }
     }
 
-    private func prefetchChatPhoto(_ chat: Chat) {
-        if let small = chat.photo?.small {
-            ensureFileDownloaded(small)
-        }
-    }
-
     func resolveSenderName(_ sender: MessageSender) -> String {
         switch sender {
         case .messageSenderUser(let u):
             if let user = users[u.userId] {
                 let full = "\(user.firstName) \(user.lastName)".trimmingCharacters(in: .whitespaces)
-                return full.isEmpty ? "User \(u.userId)" : full
+                return full.isEmpty ? "Telegram" : full
             }
-            return "User \(u.userId)"
+            fetchUserIfNeeded(u.userId)
+            return "..."
         case .messageSenderChat(let c):
-            return chats[c.chatId]?.title ?? "Chat"
+            return chats[c.chatId]?.title ?? "Канал"
+        }
+    }
+
+    private func resolveReplyPreview(_ replyTo: MessageReplyTo?, in chatId: Int64) -> (String?, String?) {
+        guard case .messageReplyToMessage(let r) = replyTo else { return (nil, nil) }
+        let targetChat = r.chatId != 0 ? r.chatId : chatId
+        if let orig = chatMessages[targetChat]?[r.messageId] {
+            return (resolveSenderName(orig.senderId), extractText(orig.content))
+        }
+        return ("Ответ", "Сообщение #\(r.messageId)")
+    }
+
+    private func extractReactions(_ info: MessageInteractionInfo?) -> [DisplayReaction] {
+        guard let list = info?.reactions?.reactions else { return [] }
+        return list.compactMap { mr in
+            switch mr.type {
+            case .reactionTypeEmoji(let e):
+                return DisplayReaction(emoji: e.emoji, count: mr.totalCount, isChosen: mr.isChosen)
+            default:
+                return nil
+            }
         }
     }
 
     func extractText(_ content: MessageContent) -> String {
         switch content {
         case .messageText(let t): return t.text.text
-        case .messagePhoto(let p): return p.caption.text.isEmpty ? "📷 Фото" : p.caption.text
-        case .messageVideo(let v): return v.caption.text.isEmpty ? "🎬 Видео" : v.caption.text
-        case .messageVoiceNote(let v): return v.caption.text.isEmpty ? "🎤 Голосовое (\(v.voiceNote.duration)с)" : v.caption.text
-        case .messageVideoNote(let v): return "⭕️ Кружок (\(v.videoNote.duration)с)"
-        case .messageAnimation(let a): return a.caption.text.isEmpty ? "🎞 GIF" : a.caption.text
-        case .messageSticker(let s): return "\(s.sticker.emoji) Стикер"
-        case .messageDocument(let d): return d.caption.text.isEmpty ? "📎 \(d.document.fileName)" : d.caption.text
-        case .messageAudio(let a): return a.caption.text.isEmpty ? "🎵 \(a.audio.title)" : a.caption.text
-        default: return "[Системное сообщение]"
+        case .messagePhoto(let p): return p.caption.text
+        case .messageVideo(let v): return v.caption.text
+        case .messageVoiceNote(let v): return v.caption.text
+        case .messageVideoNote: return ""
+        case .messageAnimation(let a): return a.caption.text
+        case .messageSticker: return ""
+        case .messageDocument(let d): return d.caption.text
+        case .messageAudio(let a): return a.caption.text.isEmpty ? "\(a.audio.performer) — \(a.audio.title)" : a.caption.text
+        default: return "Системное сообщение"
         }
     }
 
-    private func extractMediaInfo(_ content: MessageContent) -> (String, File?) {
+    func extractChatListPreview(_ content: MessageContent) -> String {
+        switch content {
+        case .messageText(let t): return t.text.text
+        case .messagePhoto(let p): return p.caption.text.isEmpty ? "📷 Фото" : "📷 \(p.caption.text)"
+        case .messageVideo(let v): return v.caption.text.isEmpty ? "🎬 Видео" : "🎬 \(v.caption.text)"
+        case .messageVoiceNote(let v): return "🎤 Голосовое (\(v.voiceNote.duration)с)"
+        case .messageVideoNote(let v): return "⭕️ Видеосообщение (\(v.videoNote.duration)с)"
+        case .messageAnimation: return "🎞 GIF"
+        case .messageSticker(let s): return "\(s.sticker.emoji) Стикер"
+        case .messageDocument(let d): return "📎 \(d.document.fileName)"
+        case .messageAudio(let a): return "🎵 \(a.audio.title.isEmpty ? a.audio.fileName : a.audio.title)"
+        default: return "Системное сообщение"
+        }
+    }
+
+    private struct ExtractedMedia {
+        let kind: String
+        let file: File?
+        let thumbFile: File?
+        let stickerFormat: String
+        let stickerEmoji: String
+        let duration: Int
+        let fileName: String
+    }
+
+    private func extractMediaFull(_ content: MessageContent) -> ExtractedMedia {
         switch content {
         case .messagePhoto(let p):
-            let best = p.photo.sizes.last?.photo
-            return ("photo", best)
+            return ExtractedMedia(kind: "photo", file: p.photo.sizes.last?.photo, thumbFile: p.photo.sizes.first?.photo, stickerFormat: "", stickerEmoji: "", duration: 0, fileName: "")
         case .messageVideo(let v):
-            return ("video", v.video.video)
+            return ExtractedMedia(kind: "video", file: v.video.video, thumbFile: v.video.thumbnail?.file, stickerFormat: "", stickerEmoji: "", duration: v.video.duration, fileName: v.video.fileName)
         case .messageVoiceNote(let v):
-            return ("voice", v.voiceNote.voice)
+            return ExtractedMedia(kind: "voice", file: v.voiceNote.voice, thumbFile: nil, stickerFormat: "", stickerEmoji: "", duration: v.voiceNote.duration, fileName: "voice.ogg")
         case .messageVideoNote(let v):
-            return ("video_note", v.videoNote.video)
+            return ExtractedMedia(kind: "video_note", file: v.videoNote.video, thumbFile: v.videoNote.thumbnail?.file, stickerFormat: "", stickerEmoji: "", duration: v.videoNote.duration, fileName: "")
         case .messageSticker(let s):
-            return ("sticker", s.sticker.thumbnail?.file ?? s.sticker.sticker)
+            let fmt = stickerFormatName(s.sticker.format)
+            return ExtractedMedia(kind: "sticker", file: s.sticker.sticker, thumbFile: s.sticker.thumbnail?.file, stickerFormat: fmt, stickerEmoji: s.sticker.emoji, duration: 0, fileName: "")
         case .messageDocument(let d):
-            return ("document", d.document.document)
+            return ExtractedMedia(kind: "document", file: d.document.document, thumbFile: d.document.thumbnail?.file, stickerFormat: "", stickerEmoji: "", duration: 0, fileName: d.document.fileName)
         case .messageAnimation(let a):
-            return ("animation", a.animation.animation)
+            return ExtractedMedia(kind: "animation", file: a.animation.animation, thumbFile: a.animation.thumbnail?.file, stickerFormat: "", stickerEmoji: "", duration: a.animation.duration, fileName: a.animation.fileName)
         case .messageAudio(let a):
-            return ("audio", a.audio.audio)
+            return ExtractedMedia(kind: "audio", file: a.audio.audio, thumbFile: nil, stickerFormat: "", stickerEmoji: "", duration: a.audio.duration, fileName: a.audio.fileName)
         default:
-            return ("none", nil)
+            return ExtractedMedia(kind: "none", file: nil, thumbFile: nil, stickerFormat: "", stickerEmoji: "", duration: 0, fileName: "")
+        }
+    }
+
+    func stickerFormatName(_ fmt: StickerFormat) -> String {
+        switch fmt {
+        case .stickerFormatTgs: return "tgs"
+        case .stickerFormatWebp: return "webp"
+        case .stickerFormatWebm: return "webm"
         }
     }
 
@@ -766,6 +1408,8 @@ final class TelegramService: ObservableObject {
         return err.localizedDescription
     }
 
+    // MARK: - Immutable Struct Rebuilders
+
     private func rebuildChat(
         _ old: Chat,
         title: String? = nil,
@@ -773,7 +1417,9 @@ final class TelegramService: ObservableObject {
         lastMessage: Message?? = nil,
         positions: [ChatPosition]? = nil,
         lastReadInboxMessageId: Int64? = nil,
-        unreadCount: Int? = nil
+        unreadCount: Int? = nil,
+        permissions: ChatPermissions? = nil,
+        notificationSettings: ChatNotificationSettings? = nil
     ) -> Chat {
         Chat(
             accentColorId: old.accentColorId,
@@ -802,9 +1448,9 @@ final class TelegramService: ObservableObject {
             lastReadOutboxMessageId: old.lastReadOutboxMessageId,
             messageAutoDeleteTime: old.messageAutoDeleteTime,
             messageSenderId: old.messageSenderId,
-            notificationSettings: old.notificationSettings,
+            notificationSettings: notificationSettings ?? old.notificationSettings,
             pendingJoinRequests: old.pendingJoinRequests,
-            permissions: old.permissions,
+            permissions: permissions ?? old.permissions,
             photo: photo ?? old.photo,
             positions: positions ?? old.positions,
             profileAccentColorId: old.profileAccentColorId,
